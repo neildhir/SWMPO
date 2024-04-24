@@ -1,0 +1,18 @@
+[tool.poetry]
+name = "swmpo"
+version = "0.1.0"
+description = "Structured World Modeling for Policy Optimization"
+authors = ["Leo <leohdz.c0@gmail.com>"]
+license = "MIT"
+readme = "README.md"
+
+[tool.poetry.dependencies]
+python = "^3.10"
+torch = "^2.3.0"
+scikit-learn = "^1.4.2"
+numpy = "^1.26.4"
+
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

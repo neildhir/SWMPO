@@ -1,0 +1,86 @@
+"""Characterization of the transitions between sets of states.
+
+A transition predicate is a function that takes as input a vector
+corresponding to the concatenation of a state and action and maps it
+to number. If the number is greater than zero, then the predicate is true.
+Otherwise the predicate is said to be false.
+"""
+from examples.state_machine_synthesis.transition import Transition
+from examples.state_machine_synthesis.transition import get_vector
+from collections import defaultdict
+from itertools import product
+from sklearn.tree import DecisionTreeClassifier
+import torch
+import random
+from dataclasses import dataclass
+
+
+@dataclass
+class TransitionPredicates:
+    transition_predicates: list[list[DecisionTreeClassifier]]
+    transition_histogram: list[list[int]]
+
+
+def get_transition_predicates(
+        partition: list[list[Transition]],
+        seed: str,
+        ) -> TransitionPredicates:
+    """Returns the adjacency matrix containing the
+    predicates and histogram of transitions between states."""
+    _random = random.Random(seed)
+    state_indices = list(range(len(partition)))
+    transition_predicate_matrix = defaultdict(dict)
+    transition_histogram = [[0 for _ in state_indices] for _ in state_indices]
+    for i, j in product(state_indices, state_indices):
+        # Partition the set of next states in node i into two sets:
+        # - All the next states in node i that are a source state
+        # in node j. These are states which say "yes, transition from
+        # node i to node j".
+        # - All the next states in node i that are not a source state
+        # in node j. These are states which say "no, do not transition from
+        # node i to node j".
+        positive = list()
+        negative = list()
+        for transition in partition[i]:
+            is_next_source_in_j = any(
+                torch.equal(
+                    transition.next_state,
+                    other_transition.source_state
+                )
+                for other_transition in partition[j]
+            )
+            vector = get_vector(transition)
+            if is_next_source_in_j:
+                positive.append(vector.detach().numpy())
+            else:
+                negative.append(vector.detach().numpy())
+
+        # Then, turn these two sets into classification problem.
+        X = positive + negative
+        Y = [1 for _ in positive] + [0 for _ in negative]
+
+        # Synthesize a transition predicate
+        transition_predicate = DecisionTreeClassifier(
+            random_state=_random.getrandbits(32)
+        )
+        transition_predicate.fit(X, Y)
+
+        # Store the transition predicate
+        transition_predicate_matrix[i][j] = transition_predicate
+
+        # Store the non-conditional transition probability
+        transition_histogram[i][j] = len(positive)
+
+    # Turn matrix into lists to adhere to API
+    transition_predicates = [
+        [
+            transition_predicate_matrix[i][j]
+            for j in transition_predicate_matrix[i].keys()
+        ]
+        for i in transition_predicate_matrix.keys()
+    ]
+    data = TransitionPredicates(
+        transition_predicates=transition_predicates,
+        transition_histogram=transition_histogram,
+    )
+    return data
