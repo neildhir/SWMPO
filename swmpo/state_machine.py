@@ -2,11 +2,11 @@
 from dataclasses import dataclass
 from itertools import product
 from sklearn.tree import DecisionTreeClassifier
-from examples.state_machine_synthesis.transition import get_vector
-from examples.state_machine_synthesis.transition import Transition
-from examples.state_machine_synthesis.transition_predicates import get_transition_predicates
-from examples.state_machine_synthesis.partition import get_partition
-from examples.state_machine_synthesis.local_model import get_raw_error
+from swmpo.transition import get_vector
+from swmpo.transition import Transition
+from swmpo.transition_predicates import get_transition_predicates
+from swmpo.partition import get_partition
+from swmpo.local_model import get_raw_error
 import torch
 import sklearn.tree
 from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas

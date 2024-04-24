@@ -1,13 +1,13 @@
 """Partition of a dataset of state transitions guided by synthesis of
 local neural models."""
 from dataclasses import dataclass
-from examples.state_machine_synthesis.collect_data import Transition
-from examples.state_machine_synthesis.local_model import get_local_model
-from examples.state_machine_synthesis.local_model import get_raw_error
+from swmpo.transition import Transition
+from swmpo.local_model import get_local_model
+from swmpo.local_model import get_raw_error
 import random
 import torch
 
-from examples.state_machine_synthesis.transition import get_vector
+from swmpo.transition import get_vector
 
 
 @dataclass

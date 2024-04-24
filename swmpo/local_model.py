@@ -6,7 +6,7 @@ Data is assumed to be of the form (state, action, next state).
 
 Behind the curtains, the model is a residual model.
 """
-from examples.state_machine_synthesis.transition import Transition
+from swmpo.transition import Transition
 import random
 import torch
 

@@ -5,8 +5,8 @@ corresponding to the concatenation of a state and action and maps it
 to number. If the number is greater than zero, then the predicate is true.
 Otherwise the predicate is said to be false.
 """
-from examples.state_machine_synthesis.transition import Transition
-from examples.state_machine_synthesis.transition import get_vector
+from swmpo.transition import Transition
+from swmpo.transition import get_vector
 from collections import defaultdict
 from itertools import product
 from sklearn.tree import DecisionTreeClassifier
