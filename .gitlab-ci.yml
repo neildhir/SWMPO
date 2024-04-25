@@ -1,0 +1,18 @@
+image: "python:3.10"
+
+pages:
+  stage: deploy
+  script:
+    - pip install -e .
+    - pip install pdoc
+    - version=$(pip show swmpo | grep 'Version:' | grep -oEi '[0-9]*\.[0-9]*\.[0-9]*')
+    - footer="SWMPO ${version}"
+    - pdoc swmpo -o public --footer-text "${footer}" --logo-link 'https://gitlab.com/da_doomer/swmpo' --logo 'https://gitlab.com/da_doomer/swmpo/-/raw/master/swmpo/docs/logo.svg'
+    - cp public/swmpo.html public/index.html
+  artifacts:
+    paths:
+      - public
+  only:
+    - master
+variables:
+  GIT_SUBMODULE_STRATEGY: recursive
