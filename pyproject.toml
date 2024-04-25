@@ -12,6 +12,7 @@ torch = "^2.3.0"
 scikit-learn = "^1.4.2"
 numpy = "^1.26.4"
 matplotlib = "^3.8.4"
+ffmpeg-python = "^0.2.0"
 
 
 [build-system]
