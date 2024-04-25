@@ -115,10 +115,11 @@ def get_local_model(
     for transition in transitions:
         x = torch.cat([transition.source_state, transition.action])
         X_list.append(x)
-        # Residual objective
         target= transition.next_state
         Y_target_list.append(target)
     X = torch.stack(X_list).clone().detach()
+    state_size = len(transitions[0].source_state)
+    X_state = X[:, :state_size]
     Y_target = torch.stack(Y_target_list).clone().detach()
 
     # Run gradient descent
@@ -126,13 +127,12 @@ def get_local_model(
         # Step model. We are assuming data comes from an Euler-integrated
         # simulation: x_{t+1} = x_t + f(x)*dt
         # We want to approximate f(x)
-        Y_predicted = X + model(X)*dt
+        Y_predicted = X_state + model(X)*dt
         loss = loss_function(
             Y_predicted,
             Y_target,
             logarithm_constant=logarithm_constant,
         )
-        print(loss)
         loss.backward()
         optimizer.step()
         optimizer.zero_grad()
