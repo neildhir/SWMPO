@@ -134,6 +134,7 @@ def get_state_machine(
         logarithm_constant: float,
         learning_rate: float,
         state_optimization_iter_n: int,
+        dt: float,
         seed: str,
         ) -> StateMachine:
     """Synthesize a state machine that approximates the dynamics
@@ -148,6 +149,7 @@ def get_state_machine(
         logarithm_constant=logarithm_constant,
         learning_rate=learning_rate,
         state_optimization_iter_n=state_optimization_iter_n,
+        dt=dt,
         seed=str(_random.random()),
     )
 

@@ -77,10 +77,15 @@ def get_local_model(
         logarithm_constant: float,
         learning_rate: float,
         iter_n: int,
+        dt: float,
         seed: str,
     ) -> torch.nn.Module:
     """Returns a neural network optimized which models a subset of the
     transitions.
+
+    The method assumes data comes from a an Euler-integrated
+    simulation: `x_{t+1} = x_t + f(x)*dt`. The model is trained to
+    approximate `f(x)`.
 
     The network is optimized with Adam using a logarithmic loss function which
     biases the optimization to model accurately a subset of the data instead of
@@ -111,14 +116,17 @@ def get_local_model(
         x = torch.cat([transition.source_state, transition.action])
         X_list.append(x)
         # Residual objective
-        target= transition.next_state - transition.source_state
+        target= transition.next_state
         Y_target_list.append(target)
     X = torch.stack(X_list).clone().detach()
     Y_target = torch.stack(Y_target_list).clone().detach()
 
     # Run gradient descent
     for _ in range(iter_n):
-        Y_predicted = model(X)
+        # Step model. We are assuming data comes from an Euler-integrated
+        # simulation: x_{t+1} = x_t + f(x)*dt
+        # We want to approximate f(x)
+        Y_predicted = X + model(X)*dt
         loss = loss_function(
             Y_predicted,
             Y_target,

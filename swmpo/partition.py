@@ -90,6 +90,7 @@ def get_partition(
         logarithm_constant: float,
         learning_rate: float,
         state_optimization_iter_n: int,
+        dt: float,
         seed: str,
         ) -> list[StatePartitionItem]:
     """Returns a partition of the set of transitions in the given episodes.
@@ -121,6 +122,7 @@ def get_partition(
             logarithm_constant=logarithm_constant,
             learning_rate=learning_rate,
             iter_n=state_optimization_iter_n,
+            dt=dt,
             seed=str(_random.random()),
         )
 
