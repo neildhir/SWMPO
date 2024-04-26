@@ -49,7 +49,7 @@ def get_transition_predicates(
                 )
                 for other_transition in partition[j]
             )
-            vector = get_vector(transition)
+            vector = get_vector(transition.source_state, transition.action)
             if is_next_source_in_j:
                 positive.append(vector.detach().numpy())
             else:

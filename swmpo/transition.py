@@ -11,11 +11,13 @@ class Transition:
     next_state: torch.Tensor
 
 
-def get_vector(transition: Transition) -> torch.Tensor:
+def get_vector(
+        source_state: torch.Tensor,
+        action: torch.Tensor,
+        ) -> torch.Tensor:
     """Return the transition as a single vector."""
     vector = torch.cat([
-        transition.source_state,
-        transition.action,
-        transition.next_state,
+        source_state,
+        action,
     ])
     return vector

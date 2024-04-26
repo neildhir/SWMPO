@@ -3,7 +3,7 @@ local neural models."""
 from dataclasses import dataclass
 from swmpo.transition import Transition
 from swmpo.local_model import get_local_model
-from swmpo.local_model import get_raw_error
+from swmpo.model import get_raw_error
 import random
 import torch
 
@@ -28,8 +28,8 @@ def item_contains_transition(
     """Return whether the transition appears
     in the partition item."""
     for transition2 in item.subset:
-        x1 = get_vector(transition)
-        x2 = get_vector(transition2)
+        x1 = get_vector(transition.source_state, transition.action)
+        x2 = get_vector(transition2.source_state, transition2.action)
         if x1.equal(x2):
             return True
     return False
@@ -83,7 +83,7 @@ class PartitioningError(Exception):
         super().__init__(message)
 
 
-def get_partition(
+def get_partition_greedy(
         episodes: list[list[Transition]],
         max_error: float,
         hidden_sizes: list[int],
@@ -133,7 +133,8 @@ def get_partition(
             # Decide if transition is approximated by local model
             transition_error = get_raw_error(
                 transition=transition,
-                model=local_model
+                model=local_model,
+                dt=dt,
             )
             if transition_error < max_error:
                 modelled_transitions.append(transition)
