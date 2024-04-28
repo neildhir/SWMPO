@@ -191,8 +191,6 @@ def get_optimized_smooth_partition(
         optimizer.step()
         optimizer.zero_grad()
 
-        print(_, membership_vectors[:, 10])
-
     # Assemble partition items
     partition = list[SmoothStatePartitionItem]()
     for i in range(size):
@@ -257,9 +255,6 @@ def get_partition_smooth(
             subset=modelled_transitions,
         )
         state_partition.append(partition_item)
-
-    for i, item in enumerate(state_partition):
-        print(f"Subset {i} size: {len(item.subset)}")
 
     # Sort state partition so that the first item contains the first
     # transition of the episodes
