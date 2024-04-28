@@ -6,6 +6,7 @@ from swmpo.transition import get_vector
 from swmpo.transition import Transition
 from swmpo.transition_predicates import get_transition_predicates
 from swmpo.partition import get_partition_greedy
+from swmpo.partition_by_errors import get_partition_biased_by_errors
 from swmpo.smooth_partition import get_partition_smooth
 from swmpo.model import get_raw_error
 import torch
@@ -26,7 +27,7 @@ class StateMachine:
       taken in the training data.
     """
     local_models: list[torch.nn.Module]
-    transition_predicates: list[list[DecisionTreeClassifier]]
+    transition_predicates: list[list[DecisionTreeClassifier|None]]
     transition_histogram: list[list[int]]
 
 
@@ -48,7 +49,10 @@ def state_machine_model(
     acceptable_next_states = list()
     for j in node_indices:
         predicate = state_machine.transition_predicates[current_node][j]
-        robustness_value = predicate.predict(x.detach().reshape(1, -1).numpy())
+        if predicate is not None:
+            robustness_value = predicate.predict(x.detach().reshape(1, -1).numpy())
+        else:
+            robustness_value = 0.0
         if robustness_value > 0.0:
             acceptable_next_states.append(j)
 
@@ -133,12 +137,13 @@ def serialize_state_machine(
         dump(transition_predicate, transition_predicate_path)
 
         # Also save a diagram for visualization
-        transition_predicate_plot_path = transition_predicates_dir/f"{i}-{j}.svg"
-        fig = Figure()
-        _ = FigureCanvas(fig)
-        ax = fig.add_subplot()
-        sklearn.tree.plot_tree(transition_predicate, ax=ax)
-        fig.savefig(transition_predicate_plot_path)
+        if transition_predicate is not None:
+            transition_predicate_plot_path = transition_predicates_dir/f"{i}-{j}.svg"
+            fig = Figure()
+            _ = FigureCanvas(fig)
+            ax = fig.add_subplot()
+            sklearn.tree.plot_tree(transition_predicate, ax=ax)
+            fig.savefig(transition_predicate_plot_path)
 
     # Serialize transition histogram
     transition_histogram_path = output_dir/f"transition_histogram.json"
@@ -222,6 +227,47 @@ def get_state_machine_smooth(
 
     # Partition data. The partition induces the nodes of the state machine.
     state_partition = get_partition_smooth(
+        episodes=episodes,
+        hidden_sizes=hidden_sizes,
+        learning_rate=learning_rate,
+        optimization_iter_n=state_optimization_iter_n,
+        dt=dt,
+        size=partition_size,
+        seed=str(_random.random()),
+    )
+
+    # Characterize the transition predicates between the sets of the partition.
+    partition = [item.subset for item in state_partition]
+    transition_predicates = get_transition_predicates(
+        partition=partition,
+        seed=str(_random.random()),
+    )
+
+    # Assemble state machine
+    local_models = [item.local_model for item in state_partition]
+    state_machine = StateMachine(
+        local_models=local_models,
+        transition_predicates=transition_predicates.transition_predicates,
+        transition_histogram=transition_predicates.transition_histogram,
+    )
+    return state_machine
+
+
+def get_state_machine_by_error_weighting(
+        episodes: list[list[Transition]],
+        hidden_sizes: list[int],
+        learning_rate: float,
+        state_optimization_iter_n: int,
+        partition_size: int,
+        dt: float,
+        seed: str,
+    ) -> StateMachine:
+    """Synthesize a state machine that approximates the dynamics of the given
+    transitions."""
+    _random = random.Random(seed)
+
+    # Partition data. The partition induces the nodes of the state machine.
+    state_partition = get_partition_biased_by_errors(
         episodes=episodes,
         hidden_sizes=hidden_sizes,
         learning_rate=learning_rate,

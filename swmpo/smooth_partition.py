@@ -102,9 +102,8 @@ def loss_function(
     mse_loss = torch.nn.functional.mse_loss(Y_predicted, Y_target)
     equipartition_loss = get_equipartition_loss(membership_vectors)
     #entropy_loss = get_entropy_loss(membership_vectors)
-    transition_loss = get_transition_loss(membership_vectors)
     partition_loss = get_partition_loss(membership_vectors)
-    loss = 0.7*mse_loss.log() + 0.2*equipartition_loss + 0.02*transition_loss + 0.1*partition_loss
+    loss = 0.7*mse_loss.log() + 0.2*equipartition_loss + 0.1*partition_loss
     return loss
 
 

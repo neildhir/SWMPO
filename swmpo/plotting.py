@@ -26,6 +26,8 @@ def plot_state_machine(
     """Plot the state machine diagram."""
     G = nx.DiGraph()
     state_indices = list(range(len(state_machine.local_models)))
+    for i in state_indices:
+        G.add_node(i)
     for i, j in product(state_indices, state_indices):
         # Check that the transition is possible
         if state_machine.transition_histogram[i][j] > 0:
@@ -84,6 +86,8 @@ def plot_state_machine_errors_diagram(
     their prediction error."""
     G = nx.DiGraph()
     state_indices = list(range(len(state_machine.local_models)))
+    for i in state_indices:
+        G.add_node(i)
     for i, j in product(state_indices, state_indices):
         # Check that the transition is possible
         if state_machine.transition_histogram[i][j] > 0:
@@ -191,7 +195,12 @@ def plot_state_machine_errors(
 
     # Choose model colors
     cmap = mpl.colormaps['Pastel1']
-    local_model_colors = cmap(list(range(len(state_machine.local_models))))
+    available_indices = set(range(len(state_machine.local_models)))
+    if ground_truth_visited_states is not None:
+        available_indices |= set(ground_truth_visited_states)
+    local_model_colors = cmap(
+        list(available_indices)
+    )
 
     # Plot errors
     ax1 = fig.add_subplot(2, 1, 1)
@@ -213,7 +222,7 @@ def plot_state_machine_errors(
         x,
         state_machine_errors,
         color='black',
-        linestyle='--',
+        linestyle=':',
         label=f"Full state machine",
     )
     ax1.set_xlim(left=0, right=len(x))

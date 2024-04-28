@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 @dataclass
 class TransitionPredicates:
-    transition_predicates: list[list[DecisionTreeClassifier]]
+    transition_predicates: list[list[DecisionTreeClassifier | None]]
     transition_histogram: list[list[int]]
 
 
@@ -60,10 +60,13 @@ def get_transition_predicates(
         Y = [1 for _ in positive] + [0 for _ in negative]
 
         # Synthesize a transition predicate
-        transition_predicate = DecisionTreeClassifier(
-            random_state=_random.getrandbits(32)
-        )
-        transition_predicate.fit(X, Y)
+        if len(X) == 0:
+            transition_predicate = None
+        else:
+            transition_predicate = DecisionTreeClassifier(
+                random_state=_random.getrandbits(32)
+            )
+            transition_predicate.fit(X, Y)
 
         # Store the transition predicate
         transition_predicate_matrix[i][j] = transition_predicate
