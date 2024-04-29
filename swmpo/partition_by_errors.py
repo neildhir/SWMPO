@@ -2,7 +2,7 @@
 neural models that weights samples for a model by the error of the other
 models."""
 from swmpo.transition import Transition
-from swmpo.model import get_raw_error
+from swmpo.model import get_input_output_size, get_raw_error
 from swmpo.partition import StatePartitionItem
 from swmpo.partition import get_sorted_partition
 from swmpo.local_model import get_relu_mlp
@@ -92,10 +92,7 @@ def get_optimized_error_partition(
     _random = random.Random(seed)
 
     # Find size of the states
-    state_size = len(transitions[0].source_state)
-    action_size = len(transitions[0].action)
-    input_size = state_size + action_size
-    output_size = state_size
+    input_size, output_size = get_input_output_size(transitions[0])
 
     # Initialize local models
     models = [

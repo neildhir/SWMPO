@@ -64,3 +64,15 @@ def get_raw_error(
         dt=dt,)
     error = (predicted - transition.next_state).norm()
     return error.item()
+
+
+def get_input_output_size(
+        transition: Transition,
+        ) -> tuple[int, int]:
+    """Return the input and output size of a model that models transitions
+    like the one given."""
+    state_size = len(transition.source_state)
+    action_size = len(transition.action)
+    input_size = state_size + action_size
+    output_size = state_size
+    return input_size, output_size
