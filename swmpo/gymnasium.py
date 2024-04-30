@@ -9,6 +9,9 @@ class DeepSynthWrapper(Wrapper):
     """Modify the reward function of the environment to provide a reward
     for each new node visited during an episode.
 
+    It is expected the wrapped env returns a dict with a `state` key that
+    contains a `torch.Tensor` of the underlying dynamical system.
+
     This implementation assumes the space of observations from the environment
     and the node space over which the node machine operates are the same.
 
@@ -42,9 +45,10 @@ class DeepSynthWrapper(Wrapper):
         obs, reward, terminated, truncated, info = self.env.step(action)
 
         # Step node machine
+        state = info["state"]
         _, new_node = state_machine_model(
             state_machine=self.state_machine,
-            state=torch.from_numpy(obs),
+            state=state,
             action=torch.from_numpy(action),
             current_node=self.current_node,
             dt=self.dt,
