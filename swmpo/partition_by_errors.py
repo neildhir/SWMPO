@@ -6,6 +6,7 @@ from swmpo.model import get_input_output_size, get_raw_error
 from swmpo.partition import StatePartitionItem
 from swmpo.partition import get_sorted_partition
 from swmpo.local_model import get_relu_mlp
+from dataclasses import dataclass
 import random
 import torch
 
@@ -32,9 +33,9 @@ def get_model_error(
             errors_per_model[ip][j]
             for ip in other_models
         ]
-        j_error_mean = torch.mean(errors_per_model[:, j])
+        my_error = errors_per_model[model_i, j]
         if len(other_errors) > 0:
-            weight = torch.min(torch.stack(other_errors))/j_error_mean
+            weight = torch.min(torch.stack(other_errors))/my_error
         else:
             weight = 1.0
         weighted_error = errors_per_model[model_i][j] * weight
@@ -79,6 +80,12 @@ def get_subsets(
     return subsets
 
 
+@dataclass
+class OptimizationResult:
+    partition: list[StatePartitionItem]
+    loss_log: list[float]
+
+
 def get_optimized_error_partition(
         transitions: list[Transition],
         hidden_sizes: list[int],
@@ -87,7 +94,8 @@ def get_optimized_error_partition(
         dt: float,
         size: int,
         seed: str,
-        ) -> list[StatePartitionItem]:
+        verbose: bool,
+        ) -> OptimizationResult:
     """Helper function to optimize the partition ensemble by error weighting."""
     _random = random.Random(seed)
 
@@ -130,6 +138,7 @@ def get_optimized_error_partition(
 
 
     # Run gradient descent
+    loss_log = list()
     for _ in range(iter_n):
         # Use entire dataset as batch for now
 
@@ -168,6 +177,12 @@ def get_optimized_error_partition(
         optimizer.step()
         optimizer.zero_grad()
 
+        # Log losses
+        loss_log.append(loss.item())
+
+        if verbose:
+            print(f"[get_optimized_error_partition] Iter: {_}; Loss: {loss.item()}")
+
     # Assemble partition items
     partition = list[StatePartitionItem]()
     subsets = get_subsets(
@@ -181,7 +196,12 @@ def get_optimized_error_partition(
             subset=subsets[i],
         )
         partition.append(partition_item)
-    return partition
+
+    optimization_result = OptimizationResult(
+        partition=partition,
+        loss_log=loss_log,
+    )
+    return optimization_result
 
 
 def get_partition_biased_by_errors(
@@ -192,7 +212,8 @@ def get_partition_biased_by_errors(
         dt: float,
         size: int,
         seed: str,
-        ) -> list[StatePartitionItem]:
+        verbose: bool,
+        ) -> OptimizationResult:
     """Returns a partition of the set of transitions in the given episodes.
     Each subset of the partition has a corresponding neural model of the
     dynamics in that subset.
@@ -210,13 +231,14 @@ def get_partition_biased_by_errors(
     ]
 
     # Optimize smooth partition
-    state_partition = get_optimized_error_partition(
+    optimization_result = get_optimized_error_partition(
         transitions=transitions,
         hidden_sizes=hidden_sizes,
         learning_rate=learning_rate,
         iter_n=optimization_iter_n,
         dt=dt,
         size=size,
+        verbose=verbose,
         seed=str(_random.random()),
     )
 
@@ -224,8 +246,11 @@ def get_partition_biased_by_errors(
     # transition of the episodes
     state_partition = get_sorted_partition(
         episodes=episodes,
-        partition=state_partition,
+        partition=optimization_result.partition,
     )
 
-    # Assemble state partition
-    return state_partition
+    optimization_result = OptimizationResult(
+        partition=state_partition,
+        loss_log=optimization_result.loss_log,
+    )
+    return optimization_result

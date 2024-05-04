@@ -18,7 +18,6 @@ from joblib import dump
 from joblib import load
 from pathlib import Path
 import random
-from itertools import product
 import json
 import tempfile
 import shutil
@@ -39,11 +38,17 @@ class StateMachine:
       taken in the training data. Only for logging purposes.
     """
     local_models: list[torch.nn.Module]
-    transition_predicates: list[list[DecisionTreeClassifier|None]]
+    transition_predicates: list[list[DecisionTreeClassifier | None]]
     transition_histogram: list[list[int]]
     local_models_hidden_sizes: list[int]
     local_models_input_size: int
     local_models_output_size: int
+
+
+@dataclass
+class StateMachineOptimizationResult:
+    state_machine: StateMachine
+    partition_loss_log: list[float]
 
 
 def state_machine_model(
@@ -52,7 +57,7 @@ def state_machine_model(
         action: torch.Tensor,
         current_node: int,
         dt: float,
-    ) -> tuple[torch.Tensor, int]:
+        ) -> tuple[torch.Tensor, int]:
     node_indices = list(range(len(state_machine.local_models)))
     x = get_vector(state, action)
 
@@ -65,7 +70,8 @@ def state_machine_model(
     for j in node_indices:
         predicate = state_machine.transition_predicates[current_node][j]
         if predicate is not None:
-            robustness_value = predicate.predict(x.detach().reshape(1, -1).numpy())
+            x_numpy = x.detach().reshape(1, -1).numpy()
+            robustness_value = predicate.predict(x_numpy)
         else:
             robustness_value = 0.0
         if robustness_value > 0.0:
@@ -187,8 +193,12 @@ def serialize_state_machine(
         ax.imshow(M)
         for i in range(len(M)):
             for j in range(len(M[i])):
-                ax.text(j, i, str(state_machine.transition_histogram[i][j]),
-                               ha="center", va="center", color="w")
+                ax.text(
+                    j,
+                    i,
+                    str(state_machine.transition_histogram[i][j]),
+                    ha="center", va="center", color="w",
+                )
         ticks = list(range(len(M)))
         ax.set_xticks(ticks, labels=[str(t) for t in ticks])
         ax.set_yticks(ticks, labels=[str(t) for t in ticks])
@@ -207,7 +217,7 @@ def deserialize_state_machine(
         output_dir = Path(tmpdirname)
 
         # Load local models hidden sizes
-        with zipfile.ZipFile(zip_path,"r") as zip_ref:
+        with zipfile.ZipFile(zip_path, "r") as zip_ref:
             zip_ref.extractall(output_dir)
 
         with open(output_dir/LOCAL_MODELS_ARCHITECTURE, "rt") as fp:
@@ -228,7 +238,7 @@ def deserialize_state_machine(
                 input_size=input_size,
                 hidden_sizes=local_models_hidden_sizes,
                 output_size=output_size,
-                seed="",  # Doesn't matter because we will overwrite the weights
+                seed="",  # Doesn't matter: we will overwrite the weights
             )
             state_dict = torch.load(local_model_path)
             local_model.load_state_dict(state_dict)
@@ -370,13 +380,14 @@ def get_state_machine_by_error_weighting(
         partition_size: int,
         dt: float,
         seed: str,
-    ) -> StateMachine:
+        verbose: bool,
+        ) -> StateMachineOptimizationResult:
     """Synthesize a state machine that approximates the dynamics of the given
     transitions."""
     _random = random.Random(seed)
 
     # Partition data. The partition induces the nodes of the state machine.
-    state_partition = get_partition_biased_by_errors(
+    partition_optimization_result = get_partition_biased_by_errors(
         episodes=episodes,
         hidden_sizes=hidden_sizes,
         learning_rate=learning_rate,
@@ -384,17 +395,24 @@ def get_state_machine_by_error_weighting(
         dt=dt,
         size=partition_size,
         seed=str(_random.random()),
+        verbose=verbose,
     )
 
     # Characterize the transition predicates between the sets of the partition.
-    partition = [item.subset for item in state_partition]
+    partition = [
+        item.subset
+        for item in partition_optimization_result.partition
+    ]
     transition_predicates = get_transition_predicates(
         partition=partition,
         seed=str(_random.random()),
     )
 
     # Assemble state machine
-    local_models = [item.local_model for item in state_partition]
+    local_models = [
+        item.local_model
+        for item in partition_optimization_result.partition
+    ]
     input_size, output_size = get_input_output_size(episodes[0][0])
     state_machine = StateMachine(
         local_models=local_models,
@@ -404,7 +422,11 @@ def get_state_machine_by_error_weighting(
         local_models_input_size=input_size,
         local_models_output_size=output_size,
     )
-    return state_machine
+    optimization_result = StateMachineOptimizationResult(
+        state_machine=state_machine,
+        partition_loss_log=partition_optimization_result.loss_log,
+    )
+    return optimization_result
 
 
 def get_state_machine_errors(
