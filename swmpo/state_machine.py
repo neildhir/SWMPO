@@ -379,6 +379,8 @@ def get_state_machine_by_error_weighting(
         state_optimization_iter_n: int,
         partition_size: int,
         dt: float,
+        device: str,
+        batch_size: int,
         seed: str,
         verbose: bool,
         ) -> StateMachineOptimizationResult:
@@ -395,6 +397,8 @@ def get_state_machine_by_error_weighting(
         dt=dt,
         size=partition_size,
         seed=str(_random.random()),
+        device=device,
+        batch_size=batch_size,
         verbose=verbose,
     )
 

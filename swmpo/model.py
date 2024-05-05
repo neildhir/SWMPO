@@ -16,10 +16,14 @@ def get_relu_mlp(
         hidden_sizes: list[int],
         output_size: int,
         seed: str,
-    ) -> torch.nn.Module:
+        ) -> torch.nn.Module:
     """Return an initialized ReLU-MLP."""
     # Construct list of layers
-    torch.manual_seed(random.Random(seed).random())
+    _random = random.Random(seed)
+    torch.manual_seed(
+        seed=int.from_bytes(_random.randbytes(3), 'big', signed=False),
+    )
+
     layers = list()
     layer_sizes = list()
     for i, size in enumerate(hidden_sizes + [output_size]):
@@ -28,7 +32,9 @@ def get_relu_mlp(
         layer_sizes.append((in_size, out_size))
 
     for i, (in_size, out_size) in enumerate(layer_sizes):
-        layers.append(torch.nn.Linear(in_features=in_size, out_features=out_size))
+        layers.append(torch.nn.Linear(
+            in_features=in_size, out_features=out_size,
+        ))
         if i < len(layer_sizes) - 1:
             # Last layer has no activation so that the entire state space
             # is in the range

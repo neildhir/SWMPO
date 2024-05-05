@@ -28,17 +28,14 @@ def get_model_error(
     ]
     weighted_errors = list()
     for j in range(len(errors_per_model[model_i])):
-        # Weight by the smallest error of the other models
-        other_errors = [
-            errors_per_model[ip][j]
-            for ip in other_models
-        ]
+        other_errors = errors_per_model[other_models, j]
         my_error = errors_per_model[model_i, j]
         if len(other_errors) > 0:
-            weight = torch.min(torch.stack(other_errors))/my_error
+            weight = torch.min(other_errors)/my_error
+            weight = weight.detach()
         else:
             weight = 1.0
-        weighted_error = errors_per_model[model_i][j] * weight
+        weighted_error = my_error * weight
         weighted_errors.append(weighted_error)
     return torch.mean(torch.stack(weighted_errors))
 
@@ -94,6 +91,8 @@ def get_optimized_error_partition(
         dt: float,
         size: int,
         seed: str,
+        batch_size: int,
+        device: str,
         verbose: bool,
         ) -> OptimizationResult:
     """Helper function to optimize the partition ensemble by error weighting."""
@@ -109,7 +108,7 @@ def get_optimized_error_partition(
             hidden_sizes=hidden_sizes,
             output_size=output_size,
             seed=str(_random.random()),
-        )
+        ).to(device)
         for _ in range(size)
     ]
 
@@ -129,34 +128,44 @@ def get_optimized_error_partition(
     for transition in transitions:
         x = torch.cat([transition.source_state, transition.action])
         X_list.append(x)
-        target= transition.next_state
+        target = transition.next_state
         Y_target_list.append(target)
     X = torch.stack(X_list).clone().detach()
     state_size = len(transitions[0].source_state)
     X_state = X[:, :state_size]
     Y_target = torch.stack(Y_target_list).clone().detach()
 
-
     # Run gradient descent
     loss_log = list()
+    indices = list(range(len(X)))
     for _ in range(iter_n):
-        # Use entire dataset as batch for now
+        # Sample batch
+        batch_is = _random.sample(
+            indices,
+            k=min(len(indices), batch_size),
+        )
+        X_batch = X[batch_is]
+        X_state_batch = X_state[batch_is]
+        Y_target_batch = Y_target[batch_is]
+        X_batch = X_batch.to(device=device)
+        X_state_batch = X_state_batch.to(device=device)
+        Y_target_batch = Y_target_batch.to(device=device)
 
         # Step model. We are assuming data comes from an Euler-integrated
         # simulation: x_{t+1} = x_t + f(x)*dt
         # We want to approximate f(x)
         X_dot_per_model = [
-            models[i](X)
+            models[i](X_batch)
             for i in range(len(models))
         ]
         Y_predicted_per_model = [
-            X_state + X_dot_per_model[i]*dt
+            X_state_batch + X_dot_per_model[i]*dt
             for i in range(len(models))
         ]
 
         # Get model errors
         errors_per_model = torch.stack([
-            (Y_predicted_per_model[i] - Y_target[i]).norm(dim=1)
+            (Y_predicted_per_model[i] - Y_target_batch).norm(dim=1)
             for i in range(len(models))
         ])
 
@@ -182,6 +191,11 @@ def get_optimized_error_partition(
 
         if verbose:
             print(f"[get_optimized_error_partition] Iter: {_}; Loss: {loss.item()}")
+
+    models = [
+        model.to(device="cpu")
+        for model in models
+    ]
 
     # Assemble partition items
     partition = list[StatePartitionItem]()
@@ -212,6 +226,8 @@ def get_partition_biased_by_errors(
         dt: float,
         size: int,
         seed: str,
+        batch_size: int,
+        device: str,
         verbose: bool,
         ) -> OptimizationResult:
     """Returns a partition of the set of transitions in the given episodes.
@@ -239,6 +255,8 @@ def get_partition_biased_by_errors(
         dt=dt,
         size=size,
         verbose=verbose,
+        batch_size=batch_size,
+        device=device,
         seed=str(_random.random()),
     )
 
