@@ -6,9 +6,7 @@ from sklearn.tree import DecisionTreeClassifier
 from swmpo.transition import get_vector
 from swmpo.transition import Transition
 from swmpo.transition_predicates import get_transition_predicates
-from swmpo.partition import get_partition_greedy
 from swmpo.partition_by_errors import get_partition_biased_by_errors
-from swmpo.smooth_partition import get_partition_smooth
 from swmpo.model import get_input_output_size, get_raw_error, get_relu_mlp
 import torch
 import sklearn.tree
@@ -274,98 +272,6 @@ def deserialize_state_machine(
         transition_predicates=transition_predicates,
         transition_histogram=transition_histogram,
         local_models_hidden_sizes=local_models_hidden_sizes,
-        local_models_input_size=input_size,
-        local_models_output_size=output_size,
-    )
-    return state_machine
-
-
-def get_state_machine_greedy(
-        episodes: list[list[Transition]],
-        max_error: float,
-        hidden_sizes: list[int],
-        logarithm_constant: float,
-        learning_rate: float,
-        state_optimization_iter_n: int,
-        dt: float,
-        seed: str,
-        ) -> StateMachine:
-    """Synthesize a state machine that approximates the dynamics
-    of the given transitions."""
-    _random = random.Random(seed)
-
-    # Partition data. The partition induces the nodes of the state machine.
-    state_partition = get_partition_greedy(
-        episodes=episodes,
-        max_error=max_error,
-        hidden_sizes=hidden_sizes,
-        logarithm_constant=logarithm_constant,
-        learning_rate=learning_rate,
-        state_optimization_iter_n=state_optimization_iter_n,
-        dt=dt,
-        seed=str(_random.random()),
-    )
-
-    # Characterize the transition predicates between the sets of the partition.
-    partition = [item.subset for item in state_partition]
-    transition_predicates = get_transition_predicates(
-        partition=partition,
-        seed=str(_random.random()),
-    )
-
-    # Assemble state machine
-    local_models = [item.local_model for item in state_partition]
-    input_size, output_size = get_input_output_size(episodes[0][0])
-    state_machine = StateMachine(
-        local_models=local_models,
-        transition_predicates=transition_predicates.transition_predicates,
-        transition_histogram=transition_predicates.transition_histogram,
-        local_models_hidden_sizes=hidden_sizes,
-        local_models_input_size=input_size,
-        local_models_output_size=output_size,
-    )
-    return state_machine
-
-
-def get_state_machine_smooth(
-        episodes: list[list[Transition]],
-        hidden_sizes: list[int],
-        learning_rate: float,
-        state_optimization_iter_n: int,
-        dt: float,
-        partition_size: int,
-        seed: str,
-        ) -> StateMachine:
-    """Synthesize a state machine that approximates the dynamics
-    of the given transitions."""
-    _random = random.Random(seed)
-
-    # Partition data. The partition induces the nodes of the state machine.
-    state_partition = get_partition_smooth(
-        episodes=episodes,
-        hidden_sizes=hidden_sizes,
-        learning_rate=learning_rate,
-        optimization_iter_n=state_optimization_iter_n,
-        dt=dt,
-        size=partition_size,
-        seed=str(_random.random()),
-    )
-
-    # Characterize the transition predicates between the sets of the partition.
-    partition = [item.subset for item in state_partition]
-    transition_predicates = get_transition_predicates(
-        partition=partition,
-        seed=str(_random.random()),
-    )
-
-    # Assemble state machine
-    local_models = [item.local_model for item in state_partition]
-    input_size, output_size = get_input_output_size(episodes[0][0])
-    state_machine = StateMachine(
-        local_models=local_models,
-        transition_predicates=transition_predicates.transition_predicates,
-        transition_histogram=transition_predicates.transition_histogram,
-        local_models_hidden_sizes=hidden_sizes,
         local_models_input_size=input_size,
         local_models_output_size=output_size,
     )

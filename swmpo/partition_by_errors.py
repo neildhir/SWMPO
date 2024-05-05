@@ -31,10 +31,11 @@ def get_model_error(
         other_errors = errors_per_model[other_models, j]
         my_error = errors_per_model[model_i, j]
         if len(other_errors) > 0:
-            weight = torch.min(other_errors)/my_error
+            weight = torch.min(errors_per_model[:, j])/my_error
             weight = weight.detach()
         else:
             weight = 1.0
+        weight = weight
         weighted_error = my_error * weight
         weighted_errors.append(weighted_error)
     return torch.mean(torch.stack(weighted_errors))
