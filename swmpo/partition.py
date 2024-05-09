@@ -11,6 +11,7 @@ class StatePartitionItem:
     """A partition of a dataset of partitions."""
     local_model: torch.nn.Module
     subset: list[Transition]
+    hidden_sizes: list[int]
 
 
 class PartitionSortingError(Exception):

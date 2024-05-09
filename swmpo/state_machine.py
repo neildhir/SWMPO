@@ -6,7 +6,7 @@ from sklearn.tree import DecisionTreeClassifier
 from swmpo.transition import get_vector
 from swmpo.transition import Transition
 from swmpo.transition_predicates import get_transition_predicates
-from swmpo.partition_by_errors import get_partition_biased_by_errors
+from swmpo.partition import StatePartitionItem
 from swmpo.model import get_input_output_size, get_raw_error, get_relu_mlp
 import torch
 import sklearn.tree
@@ -278,52 +278,32 @@ def deserialize_state_machine(
     return state_machine
 
 
-def get_state_machine_by_error_weighting(
-        episodes: list[list[Transition]],
-        hidden_sizes: list[int],
-        learning_rate: float,
-        state_optimization_iter_n: int,
-        partition_size: int,
-        dt: float,
-        device: str,
-        batch_size: int,
+def get_partition_induced_state_machine(
+        partition: list[StatePartitionItem],
         seed: str,
-        verbose: bool,
-        ) -> StateMachineOptimizationResult:
-    """Synthesize a state machine that approximates the dynamics of the given
-    transitions."""
+        ) -> StateMachine:
     _random = random.Random(seed)
 
-    # Partition data. The partition induces the nodes of the state machine.
-    partition_optimization_result = get_partition_biased_by_errors(
-        episodes=episodes,
-        hidden_sizes=hidden_sizes,
-        learning_rate=learning_rate,
-        optimization_iter_n=state_optimization_iter_n,
-        dt=dt,
-        size=partition_size,
-        seed=str(_random.random()),
-        device=device,
-        batch_size=batch_size,
-        verbose=verbose,
-    )
-
     # Characterize the transition predicates between the sets of the partition.
-    partition = [
+    subsets = [
         item.subset
-        for item in partition_optimization_result.partition
+        for item in partition
     ]
     transition_predicates = get_transition_predicates(
-        partition=partition,
+        partition=subsets,
         seed=str(_random.random()),
     )
 
     # Assemble state machine
     local_models = [
         item.local_model
-        for item in partition_optimization_result.partition
+        for item in partition
     ]
-    input_size, output_size = get_input_output_size(episodes[0][0])
+    input_size, output_size = get_input_output_size(subsets[0][0])
+    all_hidden_sizes = [tuple(item.hidden_sizes) for item in partition]
+    assert len(set(all_hidden_sizes)) == 1, "Local models have different hidden sizes!"
+    assert partition
+    hidden_sizes = partition[0].hidden_sizes
     state_machine = StateMachine(
         local_models=local_models,
         transition_predicates=transition_predicates.transition_predicates,
@@ -332,11 +312,7 @@ def get_state_machine_by_error_weighting(
         local_models_input_size=input_size,
         local_models_output_size=output_size,
     )
-    optimization_result = StateMachineOptimizationResult(
-        state_machine=state_machine,
-        partition_loss_log=partition_optimization_result.loss_log,
-    )
-    return optimization_result
+    return state_machine
 
 
 def get_state_machine_errors(

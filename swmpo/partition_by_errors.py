@@ -209,6 +209,7 @@ def get_optimized_error_partition(
         partition_item = StatePartitionItem(
             local_model=models[i],
             subset=subsets[i],
+            hidden_sizes=hidden_sizes,
         )
         partition.append(partition_item)
 
