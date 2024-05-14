@@ -49,7 +49,7 @@ def get_prediction(
         action: torch.Tensor,
         model: torch.nn.Module,
         dt: float,
-        ) -> float:
+        ) -> torch.Tensor:
     """Helper function to output the prediction of the model."""
     x = torch.cat([source_state, action])
     predicted = source_state + model(x)*dt

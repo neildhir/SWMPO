@@ -1,6 +1,10 @@
 """A transition is a triple consisting of a source state, an action
 and a next state."""
 from dataclasses import dataclass
+from pathlib import Path
+import tempfile
+import shutil
+import zipfile
 import torch
 
 
@@ -34,3 +38,38 @@ def get_vector(
         action,
     ])
     return vector
+
+
+SOURCE_STATE_PATH = "source_state.pt"
+ACTION_PATH = "action.pt"
+NEXT_STATE_PATH = "next_state.pt"
+
+
+def serialize(t: Transition, output_zip_path: Path):
+    """Serialize a transition into a ZIP file."""
+    assert output_zip_path.suffix == ".zip"
+    with tempfile.TemporaryDirectory() as tmpdirname:
+        output_dir = Path(tmpdirname)
+        torch.save(t.source_state, output_dir/SOURCE_STATE_PATH)
+        torch.save(t.action, output_dir/ACTION_PATH)
+        torch.save(t.next_state, output_dir/NEXT_STATE_PATH)
+        shutil.make_archive(str(output_zip_path.with_suffix("")), 'zip', output_dir)
+
+
+def deserialize(zip_path: Path) -> Transition:
+    with tempfile.TemporaryDirectory() as tmpdirname:
+        output_dir = Path(tmpdirname)
+
+        # Load local models hidden sizes
+        with zipfile.ZipFile(zip_path, "r") as zip_ref:
+            zip_ref.extractall(output_dir)
+
+        source_state = torch.load(output_dir/SOURCE_STATE_PATH)
+        action = torch.load(output_dir/ACTION_PATH)
+        next_state = torch.load(output_dir/NEXT_STATE_PATH)
+
+    return Transition(
+        source_state=source_state,
+        action=action,
+        next_state=next_state,
+    )

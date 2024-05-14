@@ -5,7 +5,7 @@ from swmpo.transition import Transition
 from swmpo.model import get_input_output_size, get_raw_error
 from swmpo.partition import StatePartitionItem
 from swmpo.partition import get_sorted_partition
-from swmpo.local_model import get_relu_mlp
+from swmpo.model import get_relu_mlp
 from dataclasses import dataclass
 import random
 import torch

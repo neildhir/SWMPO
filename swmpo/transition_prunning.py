@@ -52,20 +52,19 @@ from swmpo.model import get_raw_error
 from swmpo.transition import Transition
 from swmpo.transition import equals as is_transition_equal
 from swmpo.partition import StatePartitionItem
-import torch
 
 
 Label = int
 
 
-def is_forward_prunnable(labels: list[Label], i: int) -> bool:
+def is_forward_prunnable(labels: tuple[Label, ...], i: int) -> bool:
     # Check that the immediate previous label is different
     if i == 0:
         return False
     return labels[i-1] != labels[i]
 
 
-def forward_prune(labels: list[Label], i: int) -> list[Label]:
+def forward_prune(labels: tuple[Label, ...], i: int) -> tuple[Label, ...]:
     new_labels = list(labels)
     for j in range(i, len(new_labels)):
         # Stop relabeling when we get to the next label
@@ -73,12 +72,12 @@ def forward_prune(labels: list[Label], i: int) -> list[Label]:
             break
         new_labels[j] = labels[i-1]
 
-    return new_labels
+    return tuple(new_labels)
 
 
-def is_backward_prunnable(labels: list[Label], i: int) -> bool:
+def is_backward_prunnable(labels: tuple[Label, ...], i: int) -> bool:
     # Check that we just transitioned and there exists a transition in the future
-    if not is_forward_prunnable(labels, i):
+    if i > 0 and not is_forward_prunnable(labels, i):
         return False
     for j in range(i, len(labels)):
         if labels[j] != labels[i]:
@@ -86,52 +85,48 @@ def is_backward_prunnable(labels: list[Label], i: int) -> bool:
     return False
 
 
-def get_next_change_index(labels: list[Label], i: int) -> int:
+def get_next_change_index(labels: tuple[Label, ...], i: int) -> int:
     for k in range(i, len(labels)):
         if labels[k] != labels[i]:
             return k
     raise ValueError(f"No transition in the future!")
 
 
-def backward_prune(labels: list[Label], i: int) -> list[Label]:
+def backward_prune(labels: tuple[Label, ...], i: int) -> tuple[Label, ...]:
     new_labels = list(labels)
     k = get_next_change_index(labels, i)
     for j in range(i, k):
         new_labels[j] = labels[k]
-    return new_labels
+    return tuple(new_labels)
 
 
-def is_prunnable(labels: list[Label], i: int) -> bool:
+def is_prunnable(labels: tuple[Label, ...], i: int) -> bool:
     is_fp = is_forward_prunnable(labels, i)
     is_bp = is_backward_prunnable(labels, i)
     return is_fp or is_bp
 
 
 def get_performance_hit(
-        t: list[Transition],
-        l1: list[Label],
-        l2: list[Label],
-        modes: list[torch.nn.Module],
-        dt: float,
+        model_errors: list[list[float]],  # error[transition_i, model_i]
+        l1: tuple[Label, ...],
+        l2: tuple[Label, ...],
         ) -> float:
     perf_hits = list()
 
-    for ti, l1i, l2i in zip(t, l1, l2):
-        e1 = get_raw_error(ti, modes[l1i], dt)
-        e2 = get_raw_error(ti, modes[l2i], dt)
-        perf_hit = e2 - e1
+    for ti, (l1i, l2i) in enumerate(zip(l1, l2)):
+        e1 = model_errors[ti][l1i]
+        e2 = model_errors[ti][l2i]
+        perf_hit = abs(e2 - e1)
         perf_hits.append(perf_hit)
 
     return max(perf_hits)
 
 
 def prune(
-        t: list[Transition],
-        l: list[Label],
+        model_errors: list[list[float]],  # error[transition_i, model_i]
+        l: tuple[Label, ...],
         i: int,
-        modes: list[torch.nn.Module],
-        dt: float,
-        ) -> list[Label]:
+        ) -> tuple[Label, ...]:
     is_fp = is_forward_prunnable(l, i)
     is_bp = is_backward_prunnable(l, i)
 
@@ -145,8 +140,8 @@ def prune(
     l_fp = forward_prune(l, i)
     l_bp = backward_prune(l, i)
 
-    perf_hit_fp = get_performance_hit(t, l, l_fp, modes, dt)
-    perf_hit_bp = get_performance_hit(t, l, l_bp, modes, dt)
+    perf_hit_fp = get_performance_hit(model_errors, l, l_fp)
+    perf_hit_bp = get_performance_hit(model_errors, l, l_bp)
 
     if perf_hit_fp < perf_hit_bp:
         return l_fp
@@ -154,46 +149,40 @@ def prune(
 
 
 def _is_epsilon_prunnable(
-        t: list[Transition],
-        l: list[Label],
+        model_errors: list[list[float]],  # error[transition_i, model_i]
+        l: tuple[Label, ...],
         i: int,
-        modes: list[torch.nn.Module],
-        dt: float,
         epsilon: float,
         ) -> bool:
     if not is_prunnable(l, i):
         return False
 
-    l2 = prune(t, l, i, modes, dt)
+    l2 = prune(model_errors, l, i)
 
-    perf_hit = get_performance_hit(t, l, l2, modes, dt)
+    perf_hit = get_performance_hit(model_errors, l, l2)
 
     return perf_hit < epsilon
 
 
 def is_epsilon_prunnable(
-        t: list[Transition],
-        l: list[Label],
-        modes: list[torch.nn.Module],
-        dt: float,
+        model_errors: list[list[float]],  # error[transition_i, model_i]
+        l: tuple[Label, ...],
         epsilon: float,
         ) -> bool:
-    for i in range(len(t)):
-        if _is_epsilon_prunnable(t, l, i, modes, dt, epsilon):
+    for i in range(len(l)):
+        if _is_epsilon_prunnable(model_errors, l, i, epsilon):
             return True
     return False
 
 
 def greedy_epsilon_prune(
-        t: list[Transition],
-        l: list[Label],
-        modes: list[torch.nn.Module],
-        dt: float,
+        model_errors: list[list[float]],
+        l: tuple[Label, ...],
         epsilon: float,
-        ) -> list[Label]:
-    for i in range(len(t)):
-        if _is_epsilon_prunnable(t, l, i, modes, dt, epsilon):
-            l2 = prune(t, l, i, modes, dt)
+        ) -> tuple[Label, ...]:
+    for i in range(len(l)):
+        if _is_epsilon_prunnable(model_errors, l, i, epsilon):
+            l2 = prune(model_errors, l, i)
             return l2
     raise ValueError("No epsilon-prunnable transition found!")
 
@@ -213,7 +202,7 @@ def get_label(
 def get_labels(
         episode: list[Transition],
         partition: list[StatePartitionItem],
-        ) -> list[Label]:
+        ) -> tuple[Label, ...]:
     """Helper function to assign a labels to each transition in the episode
     corresponding to the index of the subset of the partition in which the
     transition is."""
@@ -221,61 +210,49 @@ def get_labels(
         get_label(transition=transition, partition=partition)
         for transition in episode
     ]
-    return labels
+    return tuple(labels)
+
+
+TransitionID = tuple[int, int]
+PartitionCode = list[set[TransitionID]]
 
 
 def _get_greedily_prunned_partition(
-        partition: list[StatePartitionItem],
-        episode: list[Transition],
+        model_errors: list[list[float]],
+        all_labels: tuple[tuple[Label, ...], ...],
+        partition_code: PartitionCode,
+        episode_i: int,
         error_tolerance: float,
-        dt: float,
-        ) -> list[StatePartitionItem]:
+        ) -> PartitionCode:
     """Helper function to prune a partition with respect to a single episode."""
-    t = episode
     epsilon = error_tolerance
-    modes = [
-        item.local_model
-        for item in partition
-    ]
-    labels = get_labels(
-        episode=episode,
-        partition=partition,
-    )
-    original_labels = list(labels)
+    labels = all_labels[episode_i]
+    original_labels = tuple(labels)
 
     # Greedily prune transitions until there are no more transitions
     # to prune.
-    while is_epsilon_prunnable(t, labels, modes, dt, epsilon):
-        new_labels = greedy_epsilon_prune(t, labels, modes, dt, epsilon)
-        perf_hit = get_performance_hit(t, original_labels, new_labels, modes, dt)
+    while is_epsilon_prunnable(model_errors, labels, epsilon):
+        new_labels = greedy_epsilon_prune(model_errors, labels, epsilon)
+        perf_hit = get_performance_hit(model_errors, original_labels, new_labels)
         if perf_hit > epsilon:
             break
         else:
             labels = new_labels
 
-    new_subsets = [
-        list()
-        for _ in set(original_labels)
+    # Compute the new transition code
+    new_partition_code = [
+        set()
+        for _ in partition_code
     ]
-
-    # Assemble each new subset of the partition
-    for subset_label in sorted(set(original_labels)):
-        subset = list()
-        for j, transition in enumerate(episode):
-            label = labels[j]
-            if label == subset_label:
-                subset.append(transition)
-        new_subsets[subset_label] = subset
-
-    partition_items = [
-        StatePartitionItem(
-            local_model=item.local_model,
-            subset=subset,
-            hidden_sizes=item.hidden_sizes,
-        )
-        for item, subset in zip(partition, new_subsets)
-    ]
-    return partition_items
+    for episode_j in range(len(all_labels)):
+        for transition_i in range(len(all_labels[episode_i])):
+            transition_id = (episode_i, transition_i)
+            if episode_i == episode_j:
+                label = labels[transition_i]
+            else:
+                label = all_labels[episode_i][transition_i]
+            new_partition_code[label].add(transition_id)
+    return new_partition_code
 
 
 def get_greedily_prunned_partition(
@@ -295,11 +272,88 @@ def get_greedily_prunned_partition(
 
     The partition will have as many subsets, and each new subset
     `i` corresponds roughly to the same subset `i` from the old partition."""
+
+    print("Precomputing errors...")
+    all_model_errors = list()
     for episode in episodes:
-        partition = _get_greedily_prunned_partition(
-            partition=partition,
-            episode=episode,
+        # Get each model error
+        model_errors = list()
+        for transition in episode:
+            errors = list()
+            for item in partition:
+                error = get_raw_error(
+                    transition=transition,
+                    model=item.local_model,
+                    dt=dt,
+                )
+                errors.append(error)
+            model_errors.append(errors)
+        all_model_errors.append(model_errors)
+    print("Done")
+
+    print("Precomputing labels...")
+    all_labels = list[tuple[Label, ...]]()
+    for episode in episodes:
+        labels = get_labels(episode, partition)
+        all_labels.append(labels)
+    all_labels = tuple(all_labels)
+    print("Done")
+
+    # DEBUG
+    j = 0
+    print(f"Iter {j}")
+    debug_message = "\n".join([
+        f"Subset {i}: {len(item.subset)}"
+        for i, item in enumerate(partition)
+    ])
+    print(debug_message)
+    # /DEBUG
+
+    # Assemble partition code. This is so that fast lookup for
+    # "is this transition in the episode that is being prunned"
+    # can be answered quickly.
+    partition_code = [
+        set[TransitionID]()
+        for _ in partition
+    ]
+    for episode_i in range(len(episodes)):
+        for transition_i in range(len(episodes)):
+            transition_id = (episode_i, transition_i)
+            label = all_labels[episode_i][transition_i]
+            partition_code[label].add(transition_id)
+
+    # Prune the partition with information from each episode
+    for i, episode in enumerate(episodes):
+        partition_code = _get_greedily_prunned_partition(
+            all_labels=all_labels,
+            model_errors=all_model_errors[i],
+            partition_code=partition_code,
+            episode_i=i,
             error_tolerance=error_tolerance,
-            dt=dt,
         )
-    return partition
+
+        # DEBUG
+        j += 1
+        print(f"Iter {j}")
+        debug_message = "\n".join([
+            f"Subset {i}: {len(item.subset)}"
+            for i, item in enumerate(partition)
+        ])
+        print(debug_message)
+        # /DEBUG
+
+    new_partition = list()
+    for i, item in enumerate(partition):
+        subset = [
+            episodes[episode_i][transition_i]
+            for episode_i, transition_i in partition_code[i]
+        ]
+        new_item = StatePartitionItem(
+            local_model=item.local_model,
+            hidden_sizes=item.hidden_sizes,
+            subset=subset,
+        )
+        new_partition.append(new_item)
+
+    # Reassemble partition
+    return new_partition

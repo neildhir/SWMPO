@@ -138,6 +138,7 @@ def serialize_state_machine(
     """Serialize the state machine to the given directory.
     Output directory is assumed to exist.
     """
+    assert output_zip_path.suffix == ".zip"
     with tempfile.TemporaryDirectory() as tmpdirname:
         output_dir = Path(tmpdirname)
 
@@ -203,7 +204,7 @@ def serialize_state_machine(
         ax.set_title("Transition histogram")
         fig.savefig(transition_histogram_plot_path)
 
-        shutil.make_archive(str(output_zip_path), 'zip', output_dir)
+        shutil.make_archive(str(output_zip_path.with_suffix("")), 'zip', output_dir)
 
 
 def deserialize_state_machine(
@@ -299,7 +300,12 @@ def get_partition_induced_state_machine(
         item.local_model
         for item in partition
     ]
-    input_size, output_size = get_input_output_size(subsets[0][0])
+    all_transitions = [
+        transition
+        for subset in subsets
+        for transition in subset
+    ]
+    input_size, output_size = get_input_output_size(all_transitions[0])
     all_hidden_sizes = [tuple(item.hidden_sizes) for item in partition]
     assert len(set(all_hidden_sizes)) == 1, "Local models have different hidden sizes!"
     assert partition
