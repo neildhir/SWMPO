@@ -336,8 +336,8 @@ def get_greedily_prunned_partition(
         j += 1
         print(f"Iter {j}")
         debug_message = "\n".join([
-            f"Subset {i}: {len(item.subset)}"
-            for i, item in enumerate(partition)
+            f"Subset {i}: {len(subset)}"
+            for i, subset in enumerate(partition_code)
         ])
         print(debug_message)
         # /DEBUG
