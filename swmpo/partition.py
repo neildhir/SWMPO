@@ -46,7 +46,7 @@ def get_initial_transition_n(
 
     # Filter-in the initial transitions that
     # appear in the partition item
-    occurrances = [
+    occurrences = [
         initial_transition
         for initial_transition in initial_transitions
         if item_contains_transition(
@@ -54,7 +54,7 @@ def get_initial_transition_n(
             transition=initial_transition
         )
     ]
-    return len(occurrances)
+    return len(occurrences)
 
 
 def get_sorted_partition(
