@@ -245,12 +245,15 @@ def _get_greedily_prunned_partition(
         for _ in partition_code
     ]
     for episode_j in range(len(all_labels)):
-        for transition_i in range(len(all_labels[episode_i])):
-            transition_id = (episode_i, transition_i)
+        for transition_j in range(len(all_labels[episode_j])):
+            transition_id = (episode_j, transition_j)
             if episode_i == episode_j:
-                label = labels[transition_i]
+                # If this transition is in the episode that is being prunned
+                # the new label should be the label after prunning
+                label = labels[transition_j]
             else:
-                label = all_labels[episode_i][transition_i]
+                # Otherwise, we use the same label
+                label = all_labels[episode_i][transition_j]
             new_partition_code[label].add(transition_id)
     return new_partition_code
 
