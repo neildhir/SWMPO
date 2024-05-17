@@ -165,6 +165,8 @@ def get_starts_widths(visited_states: list[int]) -> tuple[list[int], list[int], 
     if current_width != 0:
         colors.append(visited_states[-1])
         widths.append(current_width)
+    else:
+        starts = starts[:-1]
     return starts, widths, colors
 
 
