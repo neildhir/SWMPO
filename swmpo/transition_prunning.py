@@ -89,7 +89,7 @@ def get_next_change_index(labels: tuple[Label, ...], i: int) -> int:
     for k in range(i, len(labels)):
         if labels[k] != labels[i]:
             return k
-    raise ValueError(f"No transition in the future!")
+    raise ValueError("No transition in the future!")
 
 
 def backward_prune(labels: tuple[Label, ...], i: int) -> tuple[Label, ...]:
