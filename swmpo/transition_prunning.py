@@ -253,7 +253,7 @@ def _get_greedily_prunned_partition(
                 label = labels[transition_j]
             else:
                 # Otherwise, we use the same label
-                label = all_labels[episode_i][transition_j]
+                label = all_labels[episode_j][transition_j]
             new_partition_code[label].add(transition_id)
     return new_partition_code
 
