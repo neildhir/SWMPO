@@ -8,7 +8,6 @@ import matplotlib.colors
 import tempfile
 import networkx as nx
 import ffmpeg
-from matplotlib.figure import Figure
 import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -62,7 +61,7 @@ def plot_animation(
     with tempfile.TemporaryDirectory() as tdir:
         frame_dir = Path(tdir)
         for i, state in enumerate(visited_states):
-            state_path = frame_dir/(f"{i}.png").rjust(10)
+            state_path = frame_dir/(f"{i}.png").rjust(10, "0")
             plot_state_machine(
                 state_machine=state_machine,
                 active_state=state,
