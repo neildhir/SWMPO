@@ -11,34 +11,51 @@ import random
 import torch
 
 
-def get_model_error(
+def get_model_weights(
         errors_per_model: torch.Tensor,
-        model_i: int,
+        ) -> torch.Tensor:
+    """Helper function to compute the error weight for every model
+    in the ensemble.
+
+    Samples for which no model performs well get weighted more.
+
+    Input `errors_per_model` is of size `(model_n, datapoints_n)`.
+
+    Output is of size `(model_n, datapoints_n)`.
+    """
+    # Compute minimum error for each data point
+    # This is of size (datapoints_n,)
+    min_errors = errors_per_model.min(dim=0).values
+
+    # Compute the minimum error for each model
+    # torch.mul(input, other) has the following semantics:
+    #     out_i = input_i * other_i
+    # Therefore, we are doing
+    #     weighted_errors[i] = min_errors[i] * 1/errors_per_model^T[i]
+    # And because errors_per_model^T[i] is a vector,
+    #     weighted_errors[i, j] = min_errors[i] * 1/errors_per_model^T[i, j]
+    # Now, weighted_errors organizes data in the form (datapoint_n, model_n),
+    # therefore, our desired output is weighted_errors.transpose()
+    weighted_errors = torch.mul(
+        min_errors.unsqueeze(1),
+        1/errors_per_model.transpose(0, 1),
+    )
+    return weighted_errors.transpose(0, 1)
+
+
+def get_loss(
+        errors_per_model: torch.Tensor,
+        iter_i: int,
         ) -> torch.Tensor:
     """Helper function to compute the weighted error for the given model.
     Samples for which no model performs well get weighted more.
 
     - errors_per_model is of size `(model_n, datapoints_n)`.
     """
-    model_is = list(range(len(errors_per_model)))
-    other_models = [
-        ip
-        for ip in model_is
-        if ip != model_i
-    ]
-    weighted_errors = list()
-    for j in range(len(errors_per_model[model_i])):
-        other_errors = errors_per_model[other_models, j]
-        my_error = errors_per_model[model_i, j]
-        if len(other_errors) > 0:
-            weight = torch.min(errors_per_model[:, j])/my_error
-            weight = weight.detach()
-        else:
-            weight = 1.0
-        weight = weight
-        weighted_error = my_error * weight
-        weighted_errors.append(weighted_error)
-    return torch.mean(torch.stack(weighted_errors))
+    weights = get_model_weights(errors_per_model).detach()
+    weights = weights**(4*iter_i/2000)
+    weighted_errors = torch.mul(weights, errors_per_model)
+    return torch.mean(weighted_errors.flatten())
 
 
 def get_subsets(
@@ -139,7 +156,7 @@ def get_optimized_error_partition(
     # Run gradient descent
     loss_log = list()
     indices = list(range(len(X)))
-    for _ in range(iter_n):
+    for iter_i in range(iter_n):
         # Sample batch
         batch_is = _random.sample(
             indices,
@@ -170,17 +187,8 @@ def get_optimized_error_partition(
             for i in range(len(models))
         ])
 
-        # Weight model errors
-        weighted_errors_per_model = [
-            get_model_error(
-                errors_per_model=errors_per_model,
-                model_i=i,
-            )
-            for i in range(len(models))
-        ]
-
         # Aggregate weighted errors
-        loss = torch.mean(torch.stack(weighted_errors_per_model))
+        loss = get_loss(errors_per_model, iter_i)
 
         # Step optimization algorithm
         loss.backward()
@@ -191,7 +199,7 @@ def get_optimized_error_partition(
         loss_log.append(loss.item())
 
         if verbose:
-            print(f"[get_optimized_error_partition] Iter: {_}; Loss: {loss.item()}")
+            print(f"[get_optimized_error_partition] Iter: {iter_i}; Loss: {loss.item()}")
 
     models = [
         model.to(device="cpu")
