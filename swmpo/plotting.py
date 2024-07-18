@@ -16,6 +16,7 @@ from swmpo.transition import Transition
 from swmpo.state_machine import get_local_model_errors
 from swmpo.state_machine import get_state_machine_errors
 from swmpo.state_machine import get_visited_states
+from swmpo.sequence_distance import get_best_permutation
 
 
 def plot_state_machine(
@@ -238,6 +239,12 @@ def plot_state_machine_errors(
         episode=episode,
         dt=dt,
     )
+    if ground_truth_visited_states is not None:
+        visited_states = get_best_permutation(
+            visited_states,
+            ground_truth_visited_states,
+            initial_state=visited_states[0],
+        )
     starts, widths, colors = get_starts_widths(visited_states)
     color = [local_model_colors[i] for i in colors]
     ax2.barh(labels, widths, left=starts, height=0.5, color=color)
@@ -252,4 +259,5 @@ def plot_state_machine_errors(
     # Save figure
     fig.legend()
     fig.suptitle('State machine prediction errors')
+    fig.tight_layout()
     fig.savefig(output_path)
