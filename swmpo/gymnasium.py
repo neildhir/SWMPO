@@ -99,7 +99,14 @@ class DeepSynthWrapper(Wrapper):
         obs, reward, terminated, truncated, info = self.env.step(action)
 
         # Step node machine
-        state = info["state"]
+        _state = info["state"]
+        if not isinstance(_state, torch.Tensor):
+            if isinstance(_state, np.ndarray):
+                state = torch.from_numpy(_state)
+            else:
+                state = torch.tensor(_state)
+        else:
+            state = _state
         _, new_node = state_machine_model(
             state_machine=self.state_machine,
             state=state,

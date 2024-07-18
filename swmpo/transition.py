@@ -1,5 +1,8 @@
 """A transition is a triple consisting of a source state, an action
-and a next state."""
+and a next state.
+
+Each of those is a one-dimensional `torch.Tensor`.
+"""
 from dataclasses import dataclass
 from pathlib import Path
 import tempfile

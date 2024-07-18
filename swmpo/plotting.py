@@ -8,7 +8,6 @@ import matplotlib.colors
 import tempfile
 import networkx as nx
 import ffmpeg
-from matplotlib.figure import Figure
 import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -63,7 +62,7 @@ def plot_animation(
     with tempfile.TemporaryDirectory() as tdir:
         frame_dir = Path(tdir)
         for i, state in enumerate(visited_states):
-            state_path = frame_dir/(f"{i}.png").rjust(10)
+            state_path = frame_dir/(f"{i}.png").rjust(10, "0")
             plot_state_machine(
                 state_machine=state_machine,
                 active_state=state,
@@ -176,7 +175,7 @@ def plot_state_machine_errors(
         episode: list[Transition],
         initial_state: int,
         dt: float,
-        ground_truth_visited_states: list[int]|None,
+        ground_truth_visited_states: list[int] | None,
         output_path: Path,
         ):
     """Plot the error of the state machine for predicting the given episode."""
@@ -226,7 +225,7 @@ def plot_state_machine_errors(
         state_machine_errors,
         color='black',
         linestyle=':',
-        label=f"Full state machine",
+        label="Full state machine",
     )
     ax1.set_xlim(left=0, right=len(x))
 
@@ -250,7 +249,7 @@ def plot_state_machine_errors(
     ax2.barh(labels, widths, left=starts, height=0.5, color=color)
     ax2.set_xlim(left=0, right=len(x))
 
-    if ground_truth_visited_states is not None:
+    if ground_truth_visited_states is not None and len(ground_truth_visited_states) > 0:
         labels = ["Ground truth"]
         starts, widths, colors = get_starts_widths(ground_truth_visited_states)
         color = [local_model_colors[i] for i in colors]

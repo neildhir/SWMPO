@@ -275,8 +275,6 @@ def get_greedily_prunned_partition(
 
     The partition will have as many subsets, and each new subset
     `i` corresponds roughly to the same subset `i` from the old partition."""
-
-    print("Precomputing errors...")
     all_model_errors = list()
     for episode in episodes:
         # Get each model error
@@ -292,18 +290,16 @@ def get_greedily_prunned_partition(
                 errors.append(error)
             model_errors.append(errors)
         all_model_errors.append(model_errors)
-    print("Done")
 
-    print("Precomputing labels...")
     all_labels = list[tuple[Label, ...]]()
     for episode in episodes:
         labels = get_labels(episode, partition)
         all_labels.append(labels)
     all_labels = tuple(all_labels)
-    print("Done")
 
     # DEBUG
     j = 0
+    print("Prunning transitions")
     print(f"Iter {j}")
     debug_message = "\n".join([
         f"Subset {i}: {len(item.subset)}"
@@ -320,7 +316,7 @@ def get_greedily_prunned_partition(
         for _ in partition
     ]
     for episode_i in range(len(episodes)):
-        for transition_i in range(len(episodes)):
+        for transition_i in range(len(episodes[episode_i])):
             transition_id = (episode_i, transition_i)
             label = all_labels[episode_i][transition_i]
             partition_code[label].add(transition_id)
