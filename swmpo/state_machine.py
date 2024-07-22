@@ -61,8 +61,9 @@ def state_machine_model(
 
     # Predict next state
     f = state_machine.local_models[current_node]
+    f.eval()
     f = f.to(x)
-    next_state = state + f(x)*dt
+    next_state = state + f(x.unsqueeze(0))*dt
 
     # Test each transition predicate
     acceptable_next_states = list()

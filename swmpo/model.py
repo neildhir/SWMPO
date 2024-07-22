@@ -38,6 +38,7 @@ def get_relu_mlp(
         if i < len(layer_sizes) - 1:
             # Last layer has no activation so that the entire state space
             # is in the range
+            layers.append(torch.nn.BatchNorm1d(num_features=out_size))
             layers.append(torch.nn.ReLU())
 
     model = torch.nn.Sequential(*layers)
@@ -51,7 +52,7 @@ def get_prediction(
         dt: float,
         ) -> torch.Tensor:
     """Helper function to output the prediction of the model."""
-    x = torch.cat([source_state, action])
+    x = torch.cat([source_state, action]).unsqueeze(0)
     predicted = source_state + model(x)*dt
     return predicted
 

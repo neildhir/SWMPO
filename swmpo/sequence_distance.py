@@ -14,10 +14,10 @@ def _get_levenshtein(a: list[int], b: list[int]) -> float:
         [0 for _ in range(n+1)]
         for _ in range(m+1)
     ]
-    for i in range(m+1):
+    for i in range(1, m+1):
         d[i][0] = i
 
-    for j in range(n+1):
+    for j in range(1, n+1):
         d[0][j] = j
 
     for j in range(1, n+1):
@@ -40,22 +40,23 @@ def get_error(visited_states: list[int], ground_truth: list[int]) -> float:
     return _get_levenshtein(visited_states, ground_truth)
 
 
-def get_best_permutation(
+def _get_best_permutation(
     sequence: list[int],
     ground_truth: list[int],
     initial_state: int,
-) -> list[int]:
+) -> dict[int, int]:
     """Returns a sequence `new` with the property that `new[i] = perm[sequence[i]]`,
     where `perm` is a permutation of the mode indices that preserves the initial
     mode. The permutation is such that the returned sequence has the minimum
     error.
 
-    That is, if we have a sequence `[1, 2, 3, 2, 4]`, we could return
-    `[1, 3, 2, 3, 4]`.
+    That is, if we have a sequence `[0, 2, 3, 2, 4]`, we could return
+    `[0, 3, 2, 3, 4]`.
     """
-    non_initials = list(set(sequence) - set([initial_state]))
+    initial_state = -1
+    non_initials = list((set(sequence)|set(ground_truth)) - set([initial_state]))
     best_error = math.inf
-    best_sequence = sequence
+    best_perm = None
     for permutation in permutations(non_initials):
         perm = {
             original: new
@@ -72,5 +73,31 @@ def get_best_permutation(
         )
         if new_error < best_error:
             best_error = new_error
-            best_sequence = new_sequence
-    return best_sequence
+            best_perm = perm
+    assert best_perm is not None
+    return best_perm
+
+
+def get_best_permutation(
+    sequence: list[int],
+    ground_truth: list[int],
+    initial_state: int,
+) -> list[int]:
+    """Returns a sequence `new` with the property that `new[i] = perm[sequence[i]]`,
+    where `perm` is a permutation of the mode indices that preserves the initial
+    mode. The permutation is such that the returned sequence has the minimum
+    error.
+
+    That is, if we have a sequence `[1, 2, 3, 2, 4]`, we could return
+    `[1, 3, 2, 3, 4]`.
+    """
+    perm = _get_best_permutation(
+        sequence=sequence,
+        ground_truth=ground_truth,
+        initial_state=initial_state,
+    )
+    new_sequence = [
+        perm[original]
+        for original in sequence
+    ]
+    return new_sequence

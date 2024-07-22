@@ -15,7 +15,9 @@ from swmpo.transition import Transition
 from swmpo.state_machine import get_local_model_errors
 from swmpo.state_machine import get_state_machine_errors
 from swmpo.state_machine import get_visited_states
+from swmpo.sequence_distance import _get_best_permutation
 from swmpo.sequence_distance import get_best_permutation
+from dataclasses import replace
 
 
 def plot_state_machine(
@@ -179,6 +181,7 @@ def plot_state_machine_errors(
         output_path: Path,
         ):
     """Plot the error of the state machine for predicting the given episode."""
+    # Run state machine
     local_model_errors = get_local_model_errors(
         state_machine=state_machine,
         episode=episode,
@@ -190,6 +193,37 @@ def plot_state_machine_errors(
         initial_state=initial_state,
         dt=dt,
     )
+    visited_states = get_visited_states(
+        state_machine=state_machine,
+        initial_state=initial_state,
+        episode=episode,
+        dt=dt,
+    )
+
+    # Permute local models for easy visualization
+    if ground_truth_visited_states is not None:
+        # Get mode permutation
+        perm = _get_best_permutation(
+            sequence=visited_states,
+            ground_truth=ground_truth_visited_states,
+            initial_state=initial_state,
+        )
+
+        # Permute model errors
+        new_local_model_errors = list()
+        for step_errors in local_model_errors:
+            new_step_errors = [
+                step_errors[perm[i]]
+                for i in range(len(step_errors))
+            ]
+            new_local_model_errors.append(new_step_errors)
+        local_model_errors = new_local_model_errors
+
+        # Permute visited states
+        visited_states = [
+            perm[i]
+            for i in visited_states
+        ]
 
     # Create matplotlib figure
     fig = Figure()
@@ -197,20 +231,10 @@ def plot_state_machine_errors(
 
     # Choose model colors
     cmap = mpl.colormaps['Pastel1']
-    available_indices = set(range(len(state_machine.local_models)))
-    if ground_truth_visited_states is not None:
-        available_indices |= set(ground_truth_visited_states)
-    local_model_colors = cmap(
-        list(available_indices)
-    )
+    local_model_colors = cmap(list(range(cmap.N)))
 
     # Plot errors
     ax1 = fig.add_subplot(2, 1, 1)
-    local_model_errors = get_local_model_errors(
-        state_machine=state_machine,
-        episode=episode,
-        dt=dt,
-    )
     x = list(range(len(local_model_errors)))
     for i in range(len(state_machine.local_models)):
         model_errors = [
@@ -232,18 +256,6 @@ def plot_state_machine_errors(
     # Plot active states
     ax2 = fig.add_subplot(2, 1, 2)
     labels = ["Visited states"]
-    visited_states = get_visited_states(
-        state_machine=state_machine,
-        initial_state=initial_state,
-        episode=episode,
-        dt=dt,
-    )
-    if ground_truth_visited_states is not None:
-        visited_states = get_best_permutation(
-            visited_states,
-            ground_truth_visited_states,
-            initial_state=visited_states[0],
-        )
     starts, widths, colors = get_starts_widths(visited_states)
     color = [local_model_colors[i] for i in colors]
     ax2.barh(labels, widths, left=starts, height=0.5, color=color)
