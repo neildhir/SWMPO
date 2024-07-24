@@ -131,7 +131,7 @@ def get_optimized_error_partition(
             hidden_sizes=hidden_sizes,
             output_size=output_size,
             seed=str(_random.random()),
-        ).to(device)
+        ).to(device).train(True)
         for _ in range(size)
     ]
 
@@ -207,7 +207,7 @@ def get_optimized_error_partition(
             print(f"[get_optimized_error_partition] Iter: {iter_i}; Loss: {loss.item()}")
 
     models = [
-        model.to(device="cpu")
+        model.to(device="cpu").eval()
         for model in models
     ]
 
