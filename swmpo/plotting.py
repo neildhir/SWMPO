@@ -16,8 +16,6 @@ from swmpo.state_machine import get_local_model_errors
 from swmpo.state_machine import get_state_machine_errors
 from swmpo.state_machine import get_visited_states
 from swmpo.sequence_distance import _get_best_permutation
-from swmpo.sequence_distance import get_best_permutation
-from dataclasses import replace
 import random
 
 
