@@ -18,6 +18,7 @@ from swmpo.state_machine import get_visited_states
 from swmpo.sequence_distance import _get_best_permutation
 from swmpo.sequence_distance import get_best_permutation
 from dataclasses import replace
+import random
 
 
 def plot_state_machine(
@@ -172,6 +173,15 @@ def get_starts_widths(visited_states: list[int]) -> tuple[list[int], list[int], 
     return starts, widths, colors
 
 
+def get_partition_colors() -> list[tuple[float, float, float, float]]:
+    """Get colors with which partitions can be plotted."""
+    cmap = mpl.colormaps['tab20b']
+    colors = cmap(list(range(cmap.N))).tolist()
+    _random = random.Random("seed")
+    _random.shuffle(colors)
+    return colors
+
+
 def plot_state_machine_errors(
         state_machine: StateMachine,
         episode: list[Transition],
@@ -206,7 +216,7 @@ def plot_state_machine_errors(
         perm = _get_best_permutation(
             sequence=visited_states,
             ground_truth=ground_truth_visited_states,
-            initial_state=initial_state,
+            indices=list(range(len(state_machine.local_models))),
         )
 
         # Permute model errors
@@ -230,8 +240,7 @@ def plot_state_machine_errors(
     _ = FigureCanvas(fig)
 
     # Choose model colors
-    cmap = mpl.colormaps['Pastel1']
-    local_model_colors = cmap(list(range(cmap.N)))
+    local_model_colors = get_partition_colors()
 
     # Plot errors
     ax1 = fig.add_subplot(2, 1, 1)
@@ -255,14 +264,27 @@ def plot_state_machine_errors(
 
     # Plot active states
     ax2 = fig.add_subplot(2, 1, 2)
-    labels = ["Visited states"]
+    labels = ["FSM states"]
     starts, widths, colors = get_starts_widths(visited_states)
     color = [local_model_colors[i] for i in colors]
     ax2.barh(labels, widths, left=starts, height=0.5, color=color)
     ax2.set_xlim(left=0, right=len(x))
 
+    # Plot "partition"
+    labels = ["Minimum-loss induced states"]
+    induced_visited_states = list()
+    for step_losses in local_model_errors:
+        indices = list(range(len(step_losses)))
+        min_loss_i = min(indices, key=lambda i: step_losses[i])
+        induced_visited_states.append(min_loss_i)
+    starts, widths, colors = get_starts_widths(induced_visited_states)
+    color = [local_model_colors[i] for i in colors]
+    ax2.barh(labels, widths, left=starts, height=0.5, color=color)
+    ax2.set_xlim(left=0, right=len(x))
+
+    # Plot ground truth
     if ground_truth_visited_states is not None and len(ground_truth_visited_states) > 0:
-        labels = ["Ground truth"]
+        labels = ["Ground truth states"]
         starts, widths, colors = get_starts_widths(ground_truth_visited_states)
         color = [local_model_colors[i] for i in colors]
         ax2.barh(labels, widths, left=starts, height=1.5, color=color)

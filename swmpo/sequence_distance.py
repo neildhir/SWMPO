@@ -43,7 +43,7 @@ def get_error(visited_states: list[int], ground_truth: list[int]) -> float:
 def _get_best_permutation(
     sequence: list[int],
     ground_truth: list[int],
-    initial_state: int,
+    indices: list[int],
 ) -> dict[int, int]:
     """Returns a sequence `new` with the property that `new[i] = perm[sequence[i]]`,
     where `perm` is a permutation of the mode indices that preserves the initial
@@ -53,16 +53,17 @@ def _get_best_permutation(
     That is, if we have a sequence `[0, 2, 3, 2, 4]`, we could return
     `[0, 3, 2, 3, 4]`.
     """
-    initial_state = -1
-    non_initials = list((set(sequence)|set(ground_truth)) - set([initial_state]))
     best_error = math.inf
     best_perm = None
-    for permutation in permutations(non_initials):
+    i = 0
+    for permutation in permutations(indices):
+        if i > 1000:
+            break  # TODO: do something about large index sets
+        i += 1
         perm = {
             original: new
-            for original, new in zip(non_initials, permutation)
+            for original, new in zip(indices, permutation)
         }
-        perm[initial_state] = initial_state
         new_sequence = [
             perm[original]
             for original in sequence
@@ -91,10 +92,12 @@ def get_best_permutation(
     That is, if we have a sequence `[1, 2, 3, 2, 4]`, we could return
     `[1, 3, 2, 3, 4]`.
     """
+    initial_state = -1
+    indices = list((set(sequence)|set(ground_truth)) - set([initial_state]))
     perm = _get_best_permutation(
         sequence=sequence,
         ground_truth=ground_truth,
-        initial_state=initial_state,
+        indices=indices,
     )
     new_sequence = [
         perm[original]
