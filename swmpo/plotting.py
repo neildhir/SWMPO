@@ -208,6 +208,13 @@ def plot_state_machine_errors(
         dt=dt,
     )
 
+    # Create matplotlib figure
+    fig = Figure()
+    _ = FigureCanvas(fig)
+
+    # Choose model colors
+    partition_colors = get_partition_colors()
+
     # Permute local models for easy visualization
     if ground_truth_visited_states is not None:
         # Get mode permutation
@@ -216,29 +223,12 @@ def plot_state_machine_errors(
             ground_truth=ground_truth_visited_states,
             indices=list(range(len(state_machine.local_models))),
         )
-
-        # Permute model errors
-        new_local_model_errors = list()
-        for step_errors in local_model_errors:
-            new_step_errors = [
-                step_errors[perm[i]]
-                for i in range(len(step_errors))
-            ]
-            new_local_model_errors.append(new_step_errors)
-        local_model_errors = new_local_model_errors
-
-        # Permute visited states
-        visited_states = [
-            perm[i]
-            for i in visited_states
+        local_model_colors = [
+            partition_colors[perm[i]] if i in perm.keys() else partition_colors[i]
+            for i in range(len(partition_colors))
         ]
-
-    # Create matplotlib figure
-    fig = Figure()
-    _ = FigureCanvas(fig)
-
-    # Choose model colors
-    local_model_colors = get_partition_colors()
+    else:
+        local_model_colors = list(partition_colors)
 
     # Plot errors
     ax1 = fig.add_subplot(2, 1, 1)
@@ -284,7 +274,7 @@ def plot_state_machine_errors(
     if ground_truth_visited_states is not None and len(ground_truth_visited_states) > 0:
         labels = ["Ground truth states"]
         starts, widths, colors = get_starts_widths(ground_truth_visited_states)
-        color = [local_model_colors[i] for i in colors]
+        color = [partition_colors[i] for i in colors]
         ax2.barh(labels, widths, left=starts, height=1.5, color=color)
 
     # Save figure

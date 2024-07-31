@@ -67,9 +67,9 @@ def deserialize(zip_path: Path) -> Transition:
         with zipfile.ZipFile(zip_path, "r") as zip_ref:
             zip_ref.extractall(output_dir)
 
-        source_state = torch.load(output_dir/SOURCE_STATE_PATH)
-        action = torch.load(output_dir/ACTION_PATH)
-        next_state = torch.load(output_dir/NEXT_STATE_PATH)
+        source_state = torch.load(output_dir/SOURCE_STATE_PATH, weights_only=True)
+        action = torch.load(output_dir/ACTION_PATH, weights_only=True)
+        next_state = torch.load(output_dir/NEXT_STATE_PATH, weights_only=True)
 
     return Transition(
         source_state=source_state,

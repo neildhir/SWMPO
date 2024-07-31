@@ -24,13 +24,13 @@ def get_relu_mlp(
         seed=int.from_bytes(_random.randbytes(3), 'big', signed=False),
     )
 
-    layers = list()
     layer_sizes = list()
     for i, size in enumerate(hidden_sizes + [output_size]):
         in_size = input_size if i == 0 else hidden_sizes[i-1]
         out_size = size
         layer_sizes.append((in_size, out_size))
 
+    layers = list()
     for i, (in_size, out_size) in enumerate(layer_sizes):
         layers.append(torch.nn.Linear(
             in_features=in_size, out_features=out_size,

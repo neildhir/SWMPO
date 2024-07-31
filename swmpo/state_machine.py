@@ -241,8 +241,9 @@ def deserialize_state_machine(
                 output_size=output_size,
                 seed="",  # Doesn't matter: we will overwrite the weights
             )
-            state_dict = torch.load(local_model_path)
+            state_dict = torch.load(local_model_path, weights_only=True)
             local_model.load_state_dict(state_dict)
+            local_model = local_model.eval()
             local_models.append(local_model)
 
         # Load transition predicates

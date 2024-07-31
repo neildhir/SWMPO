@@ -114,23 +114,57 @@ class AutoEncoder:
     loss_log: list[float]
 
 
+def prune_short_transitions(
+    modes: list[int],
+) -> list[int]:
+    """Prune short transitions."""
+    new_modes = list()
+    for i, label in enumerate(modes):
+        # Do not prune the ends
+        new_mode: int
+        if i == 0:
+            new_mode = label
+        elif i == len(modes) - 1:
+            new_mode = label
+        else:
+            prev_label = modes[i-1]
+            next_label = modes[i+1]
+            if prev_label == next_label:
+                new_mode = prev_label
+            else:
+                new_mode = label
+        new_modes.append(new_mode)
+    return new_modes
+
+
 def get_clusters(
     autoencoder: AutoEncoder,
-    transitions: list[Transition],
+    trajectories: list[list[Transition]],
     cluster_n: int,
-) -> list[set[int]]:
+) -> list[set[tuple[int, int]]]:
     """Partition the given dataset of transitions into disjoint subsets.
     The returned sets contain the indices of the transitions in the set."""
+    # Bookkeeping
+    vector_indices = list[tuple[int, int]]()
+    location_index = dict()
+    for i, trajectory in enumerate(trajectories):
+        for j, transition in enumerate(trajectory):
+            location = (i, j)
+            index = len(vector_indices)
+            vector_indices.append(location)
+            location_index[location] = index
+
     # Get the latent vector for each transition
     encoded_vectors = list()
-    for transition in transitions:
-        raw_vector = torch.cat([
-            transition.source_state,
-            transition.action,
-            transition.next_state,
-        ])
-        encoded_vector = autoencoder.encoder(raw_vector.unsqueeze(0))
-        encoded_vectors.append(encoded_vector.squeeze())
+    for i, trajectory in enumerate(trajectories):
+        for j, transition in enumerate(trajectory):
+            raw_vector = torch.cat([
+                transition.source_state,
+                transition.action,
+                transition.next_state,
+            ])
+            encoded_vector = autoencoder.encoder(raw_vector.unsqueeze(0)).squeeze()
+            encoded_vectors.append(encoded_vector)
 
     # Cluster latent vectors
     kmeans = KMeans(
@@ -139,19 +173,45 @@ def get_clusters(
     X = torch.stack(encoded_vectors).detach().numpy()
     labels = kmeans.fit_predict(X)
 
+    # Prune short transitions
+    new_labels = list(labels)
+    for i, trajectory in enumerate(trajectories):
+        # Reconstruct sequence of assigned modes
+        modes = list()
+        for j, transition in enumerate(trajectory):
+            location = (i, j)
+            index = location_index[location]
+            mode = labels[index]
+            modes.append(mode)
+
+        # Prune sequence of modes until convergence
+        new_modes = prune_short_transitions(modes)
+        while tuple(new_modes) != tuple(modes):
+            modes = new_modes
+            new_modes = prune_short_transitions(new_modes)
+        print(new_modes)
+
+        # Add new labels
+        for j, new_mode in enumerate(new_modes):
+            location = (i, j)
+            index = location_index[location]
+            new_labels[index] = new_mode
+    labels = new_labels
+
     # Assemble clusters
     clusters = [
-        set[int]()
+        set[tuple[int, int]]()
         for _ in range(cluster_n)
     ]
     for i, cluster_i in enumerate(labels):
-        clusters[cluster_i].add(i)
+        location = vector_indices[i]
+        clusters[cluster_i].add(location)
     return clusters
 
 
 
 def get_autoencoder(
-        transitions: list[Transition],
+        trajectories: list[list[Transition]],
         hidden_sizes: list[int],
         latent_size: int,
         learning_rate: float,
@@ -163,6 +223,14 @@ def get_autoencoder(
 ) -> AutoEncoder:
     """Return an autoencoder optimized on the given dataset of transitions."""
     _random = random.Random(seed)
+
+    # Flatten transitions
+    transitions = [
+        transition
+        for episode in trajectories
+        for transition in episode
+    ]
+
 
     # Find size of the states
     input_size, output_size = get_input_output_size(transitions[0])
@@ -209,8 +277,7 @@ def get_autoencoder(
     for iter_i in range(iter_n):
 
         # Sample batch
-        i = _random.sample(indices, k=1)[0]
-        batch_is = list(range(min(i, len(indices)-2), min(len(indices), i+batch_size)))
+        batch_is = _random.sample(indices, k=min(batch_size, len(indices)))
 
         X_batch = X[batch_is]
         Y_target_batch = X_batch.to(device=device)
@@ -245,7 +312,7 @@ def get_autoencoder(
 
 
 def get_optimized_error_partition(
-        transitions: list[Transition],
+        trajectories: list[list[Transition]],
         hidden_sizes: list[int],
         learning_rate: float,
         iter_n: int,
@@ -261,7 +328,7 @@ def get_optimized_error_partition(
 
     # Train autoencoder
     autoencoder = get_autoencoder(
-        transitions=transitions,
+        trajectories=trajectories,
         hidden_sizes=hidden_sizes,
         learning_rate=learning_rate,
         latent_size=8,  # TODO: parametrize
@@ -275,7 +342,7 @@ def get_optimized_error_partition(
     # Cluster latent state
     clusters = get_clusters(
         autoencoder=autoencoder,
-        transitions=transitions,
+        trajectories=trajectories,
         cluster_n=size,
     )
 
@@ -283,8 +350,8 @@ def get_optimized_error_partition(
     partition = list[StatePartitionItem]()
     for cluster in clusters:
         subset = [
-            transitions[i]
-            for i in cluster
+            trajectories[i][j]
+            for (i, j) in cluster
         ]
         model = get_optimized_model(
             transitions=subset,
@@ -334,16 +401,10 @@ def get_partition_biased_by_errors(
     `PartitionSortingError` will be raised.
     """
     _random = random.Random(seed)
-    # Flatten transitions
-    transitions = [
-        transition
-        for episode in episodes
-        for transition in episode
-    ]
 
     # Optimize smooth partition
     optimization_result = get_optimized_error_partition(
-        transitions=transitions,
+        trajectories=episodes,
         hidden_sizes=hidden_sizes,
         learning_rate=learning_rate,
         iter_n=optimization_iter_n,
