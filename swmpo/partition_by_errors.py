@@ -189,7 +189,6 @@ def get_clusters(
         while tuple(new_modes) != tuple(modes):
             modes = new_modes
             new_modes = prune_short_transitions(new_modes)
-        print(new_modes)
 
         # Add new labels
         for j, new_mode in enumerate(new_modes):
