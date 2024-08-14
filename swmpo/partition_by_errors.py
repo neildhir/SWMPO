@@ -5,6 +5,7 @@ from swmpo.transition import Transition
 from swmpo.model import get_input_output_size
 from swmpo.partition import StatePartitionItem
 from swmpo.partition import get_sorted_partition
+from swmpo.transition_normalization import get_normalized_trajectories
 from swmpo.model import get_relu_mlp
 from dataclasses import dataclass
 from sklearn.cluster import KMeans
@@ -308,8 +309,6 @@ def get_autoencoder(
     )
     return autoencoder
 
-
-
 def get_optimized_error_partition(
         trajectories: list[list[Transition]],
         hidden_sizes: list[int],
@@ -325,9 +324,14 @@ def get_optimized_error_partition(
     """Helper function to optimize the partition ensemble by error weighting."""
     _random = random.Random(seed)
 
+    # Normalize trajectory vectors
+    if verbose:
+        print("Normalizing trajectories for autoencoder")
+    normalized_trajectories = get_normalized_trajectories(trajectories)
+
     # Train autoencoder
     autoencoder = get_autoencoder(
-        trajectories=trajectories,
+        trajectories=normalized_trajectories,
         hidden_sizes=hidden_sizes,
         learning_rate=learning_rate,
         latent_size=8,  # TODO: parametrize
@@ -341,7 +345,7 @@ def get_optimized_error_partition(
     # Cluster latent state
     clusters = get_clusters(
         autoencoder=autoencoder,
-        trajectories=trajectories,
+        trajectories=normalized_trajectories,
         cluster_n=size,
     )
 

@@ -37,7 +37,7 @@ def _get_levenshtein(a: list[int], b: list[int]) -> float:
 
 def get_error(visited_states: list[int], ground_truth: list[int]) -> float:
     """Levenshtein distance."""
-    return _get_levenshtein(visited_states, ground_truth)/len(ground_truth)
+    return _get_levenshtein(visited_states, ground_truth)
 
 
 def _get_best_permutation(
