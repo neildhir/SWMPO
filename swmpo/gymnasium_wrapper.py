@@ -1,9 +1,11 @@
 """Augment MDPs with state machines using Gymnasium's API."""
+from collections import defaultdict
 from gymnasium import Wrapper
 from swmpo.state_machine import StateMachine
 from swmpo.state_machine import state_machine_model
 import numpy as np
 from gymnasium import spaces
+from gymnasium import Env
 import torch
 
 
@@ -34,6 +36,49 @@ def get_augmented_observation(
     return augmented_observation
 
 
+def get_exploration_reward(
+    mode_rewards: list[float],
+    window_size: int,
+) -> float:
+    """
+    Reward the agent for exploring modes where reward has been improving.
+    - current_reward: reward in current timestep
+    - mode_rewards: previous rewards in current timestep
+    """
+    # Return the rate of improvement in the window of the last rewards
+    window = mode_rewards[-window_size:]
+    if len(window) == 0:
+        return 0.0
+    return window[-1] - window[0]
+
+
+def get_total_reward(
+    base_reward: float,
+    mode_rewards: list[float],
+    current_mode: int,
+    visited_modes: set[int],
+    exploration_window_size: int,
+    extrinsic_reward_scale: float,
+) -> float:
+    # Get exploration reward
+    exploration_reward = get_exploration_reward(
+        mode_rewards=mode_rewards,
+        window_size=exploration_window_size,
+    )
+
+    # Get extrinsic reward
+    should_reward = current_mode not in visited_modes
+    extrinsic_reward = extrinsic_reward_scale if should_reward else 0.0
+
+    # Get total reward
+    total_reward = sum((
+        base_reward,
+        extrinsic_reward,
+        exploration_reward
+    ))
+    return total_reward
+
+
 class DeepSynthWrapper(Wrapper):
     """Augment an environment with information from a state machine.
 
@@ -51,14 +96,16 @@ class DeepSynthWrapper(Wrapper):
 
     def __init__(
             self,
-            env,
+            env: Env,
             state_machine: StateMachine,
             initial_state_machine_state: int,
             extrinsic_reward_scale: float,
+            exploration_window_size: int,
             dt: float,
             ):
         super().__init__(env)
         old_space = env.observation_space
+        assert isinstance(old_space, spaces.Box)
         encoding_len = len(get_one_hot_encoding(
             initial_state_machine_state, len(state_machine.local_models),
         ))
@@ -80,7 +127,11 @@ class DeepSynthWrapper(Wrapper):
         self.state_machine = state_machine
         self.extrinsic_reward_scale = extrinsic_reward_scale
         self.visited_nodes = set()
+        self.exploration_window_size = exploration_window_size
         self.dt = dt
+
+        # Keep track of per-mode rewards
+        self.mode_rewards = defaultdict(list)
 
     def reset(self, *args, **kwargs):
         self.current_node = self.initial_node
@@ -115,20 +166,28 @@ class DeepSynthWrapper(Wrapper):
             dt=self.dt,
         )
 
-        # Update state machine and visited nodes
-        self.visited_nodes = self.visited_nodes | {new_node}
-        self.current_node = new_node
-
-        # Get extrinsic reward
-        should_reward = self.current_node not in self.visited_nodes
-        extrinsic_reward = 1.0 if should_reward else 0.0
-        augmented_reward = reward + self.extrinsic_reward_scale*extrinsic_reward
+        # Get total reward
+        total_reward = get_total_reward(
+            base_reward=float(reward),
+            mode_rewards=self.mode_rewards[new_node],
+            current_mode=new_node,
+            visited_modes=self.visited_nodes,
+            exploration_window_size=self.exploration_window_size,
+            extrinsic_reward_scale=self.extrinsic_reward_scale,
+        )
 
         # Get augmented observation
         augmented_obs = get_augmented_observation(
             obs=obs,
-            active_i=self.current_node,
+            active_i=new_node,
             total_n=len(self.state_machine.local_models),
         )
 
-        return augmented_obs, augmented_reward, terminated, truncated, info
+        # Update per-mode rewards
+        self.mode_rewards[new_node].append(float(reward))
+
+        # Update state machine and visited nodes
+        self.visited_nodes = self.visited_nodes | {new_node}
+        self.current_node = new_node
+
+        return augmented_obs, total_reward, terminated, truncated, info
