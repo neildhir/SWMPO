@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from sklearn.cluster import KMeans
 import random
 import torch
+import numpy as np
 
 
 @dataclass
@@ -20,6 +21,8 @@ class OptimizationResult:
 
 def get_optimized_model(
         transitions: list[Transition],
+        input_size: int,
+        output_size: int,
         hidden_sizes: list[int],
         learning_rate: float,
         iter_n: int,
@@ -33,7 +36,8 @@ def get_optimized_model(
     _random = random.Random(seed)
 
     # Find size of the states
-    input_size, output_size = get_input_output_size(transitions[0])
+
+
 
     # Initialize local models
     model = get_relu_mlp(
@@ -42,6 +46,9 @@ def get_optimized_model(
         output_size=output_size,
         seed=str(_random.random()),
     ).to(device).train(True)
+
+    if len(transitions) == 0:
+        return model.eval()
 
     # Initialize optimization algorithm
     parameters = list()
@@ -118,6 +125,7 @@ def prune_short_transitions(
     modes: list[int],
 ) -> list[int]:
     """Prune short transitions."""
+    # Credit: maxine perroni-scharf
     new_modes = list()
     for i, label in enumerate(modes):
         # Do not prune the ends
@@ -170,8 +178,39 @@ def get_clusters(
     kmeans = KMeans(
         n_clusters=cluster_n,
     )
+
     X = torch.stack(encoded_vectors).detach().numpy()
     labels = kmeans.fit_predict(X)
+    centroids = kmeans.cluster_centers_
+
+
+    # Calculate distances to centroids
+    distances = np.linalg.norm(X[:, np.newaxis] - centroids, axis=2)
+
+    
+    thresholds = [[] for _ in range(cluster_n)]    
+    num_in_cluster = [0, 0, 0, 0, 0]
+    
+    #do this instead but make the distance_thresholds to be the average + 2*std
+
+    for i, label in enumerate(labels):
+        distance = distances[i, label]
+        thresholds[label].append(distance)
+        num_in_cluster[label] += 1
+
+    distance_thresholds = [np.mean(threshold) + np.std(threshold) for threshold in thresholds]
+
+    d = []
+
+    for i, label in enumerate(labels):
+
+        distance_threshold = distance_thresholds[label]    
+
+        if distances[i, label] > distance_threshold:
+
+
+            labels[i] = 5
+
 
     # Prune short transitions
     new_labels = list(labels)
@@ -201,11 +240,14 @@ def get_clusters(
     # Assemble clusters
     clusters = [
         set[tuple[int, int]]()
-        for _ in range(cluster_n)
+        for _ in range(cluster_n + 1)
     ]
     for i, cluster_i in enumerate(labels):
         location = vector_indices[i]
         clusters[cluster_i].add(location)
+
+
+
     return clusters
 
 
@@ -346,15 +388,30 @@ def get_optimized_error_partition(
         cluster_n=size,
     )
 
+    for cluster in clusters:
+        if len(cluster) > 0:
+            subset = [
+            trajectories[i][j]
+            for (i, j) in cluster
+        ]
+            input_size, output_size = get_input_output_size(subset[0])
+
+
+
     # Assemble partition items
     partition = list[StatePartitionItem]()
-    for cluster in clusters:
+    for cluster in clusters[:-1]:
         subset = [
             trajectories[i][j]
             for (i, j) in cluster
         ]
+
+
+
         model = get_optimized_model(
             transitions=subset,
+            input_size=input_size,
+            output_size=output_size,
             hidden_sizes=hidden_sizes,
             learning_rate=learning_rate,
             iter_n=iter_n,
@@ -371,10 +428,93 @@ def get_optimized_error_partition(
         )
         partition.append(partition_item)
 
+    #reclassify bad data
+    
+    bad_subset = [
+            trajectories[i][j]
+            for (i, j) in clusters[-1]
+        ]
+
+    print(len(bad_subset))
+    print("length of bad subset")
+
+    #for each trajectory in clusters[-1], see which model performs the best for it and add it to the partition item
+    for point in bad_subset:
+
+        best_model = None
+        best_loss = float('inf')
+        best_i = 0
+        for i, item in enumerate(partition):
+            model = item.local_model
+
+            #classify the point using the model
+            transition = point
+            X_list = list()
+            Y_target_list = list()
+            x = torch.cat([transition.source_state, transition.action])
+            X_list.append(x)
+            target = transition.next_state
+            Y_target_list.append(target)
+            X = torch.stack(X_list).clone().detach()
+            Y_target = torch.stack(Y_target_list).clone().detach()
+            X = X.to(device=device)
+            Y_target = Y_target.to(device=device)
+            X_state = X[:, :input_size]
+            Y_predicted = model(X)
+            errors = (Y_predicted - Y_target).norm(dim=1)
+            loss = errors.mean()
+            print(loss)
+
+            if loss < best_loss:
+                best_loss = loss
+                best_model = model
+                best_i = i
+
+        #add the point to the best model
+        partition[best_i].subset.append(point)
+
+
+        #print which partition we are adding to
+        print("adding to" + str(best_i))
+
+    new_partition = partition
+
+    #Optional, retrain with bad data included:
+    '''
+    new_partition = list[StatePartitionItem]()
+    for item in partition:
+        subset = item.subset
+
+
+        model = get_optimized_model(
+            transitions=subset,
+            input_size=input_size,
+            output_size=output_size,
+            hidden_sizes=hidden_sizes,
+            learning_rate=learning_rate,
+            iter_n=iter_n,
+            dt=dt,
+            seed=str(_random.random()),
+            batch_size=batch_size,
+            device=device,
+            verbose=verbose,
+        )
+        new_partition_item = StatePartitionItem(
+            local_model=model,
+            subset=subset,
+            hidden_sizes=hidden_sizes,
+        )
+        new_partition.append(new_partition_item)
+
+    
+    '''
+
+
     # Assemble result
+    #TODO USE CORRECT LOSS LOG
     loss_log = autoencoder.loss_log
     optimization_result = OptimizationResult(
-        partition=partition,
+        partition=new_partition,
         loss_log=loss_log,
     )
     return optimization_result
