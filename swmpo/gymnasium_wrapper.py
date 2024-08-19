@@ -6,6 +6,7 @@ from swmpo.state_machine import state_machine_model
 import numpy as np
 from gymnasium import spaces
 from gymnasium import Env
+import statistics
 import torch
 
 
@@ -37,7 +38,8 @@ def get_augmented_observation(
 
 
 def get_exploration_reward(
-    mode_rewards: list[float],
+    current_episode_mode_rewards: list[float],
+    prev_episode_mode_rewards: list[float] | None,
     window_size: int,
 ) -> float:
     """
@@ -45,29 +47,38 @@ def get_exploration_reward(
     - current_reward: reward in current timestep
     - mode_rewards: previous rewards in current timestep
     """
-    # Return the rate of improvement in the window of the last rewards
-    window = mode_rewards[-window_size:]
-    if len(window) == 0:
+    if len(current_episode_mode_rewards) == 0:
         return 0.0
-    return window[-1] - window[0]
+    if prev_episode_mode_rewards is None:
+        return 0.0
+    if len(prev_episode_mode_rewards) == 0:
+        return 0.0
+
+    # Return the rate of improvement in the window of the last rewards
+    new_mean = statistics.mean(current_episode_mode_rewards)
+    old_mean = statistics.mean(prev_episode_mode_rewards)
+    delta_mean = new_mean - old_mean
+    return max(0.0, delta_mean)
 
 
 def get_total_reward(
     base_reward: float,
-    mode_rewards: list[float],
+    current_episode_mode_rewards: list[float],
+    prev_episode_mode_rewards: list[float] | None,
     current_mode: int,
-    visited_modes: set[int],
+    current_episode_visited_modes: set[int],
     exploration_window_size: int,
     extrinsic_reward_scale: float,
 ) -> float:
     # Get exploration reward
     exploration_reward = get_exploration_reward(
-        mode_rewards=mode_rewards,
+        prev_episode_mode_rewards=prev_episode_mode_rewards,
+        current_episode_mode_rewards=current_episode_mode_rewards,
         window_size=exploration_window_size,
     )
 
     # Get extrinsic reward
-    should_reward = current_mode not in visited_modes
+    should_reward = current_mode not in current_episode_visited_modes
     extrinsic_reward = extrinsic_reward_scale if should_reward else 0.0
 
     # Get total reward
@@ -131,11 +142,12 @@ class DeepSynthWrapper(Wrapper):
         self.dt = dt
 
         # Keep track of per-mode rewards
-        self.mode_rewards = defaultdict(list)
+        self.mode_rewards = [defaultdict(list)]
 
     def reset(self, *args, **kwargs):
         self.current_node = self.initial_node
         self.visited_nodes = set()
+        self.mode_rewards.append(defaultdict(list))
 
         obs, info = self.env.reset(*args, **kwargs)
         augmented_obs = get_augmented_observation(
@@ -167,11 +179,16 @@ class DeepSynthWrapper(Wrapper):
         )
 
         # Get total reward
+        if len(self.mode_rewards) < 2:
+            prev_episode_mode_rewards = None
+        else:
+            prev_episode_mode_rewards = self.mode_rewards[-2]
         total_reward = get_total_reward(
             base_reward=float(reward),
-            mode_rewards=self.mode_rewards[new_node],
+            prev_episode_mode_rewards=prev_episode_mode_rewards,
+            current_episode_mode_rewards=self.mode_rewards[-1][new_node],
             current_mode=new_node,
-            visited_modes=self.visited_nodes,
+            current_episode_visited_modes=self.visited_nodes,
             exploration_window_size=self.exploration_window_size,
             extrinsic_reward_scale=self.extrinsic_reward_scale,
         )
@@ -184,7 +201,7 @@ class DeepSynthWrapper(Wrapper):
         )
 
         # Update per-mode rewards
-        self.mode_rewards[new_node].append(float(reward))
+        self.mode_rewards[-1][new_node].append(float(reward))
 
         # Update state machine and visited nodes
         self.visited_nodes = self.visited_nodes | {new_node}
