@@ -99,14 +99,9 @@ def get_normalized_transition(
 
 def get_normalized_trajectories(
     trajectories: list[list[Transition]],
+    stats: TransitionStatistics,
 ) -> list[list[Transition]]:
     """Normalize trajectory vectors using dataset statistics."""
-    transitions = [
-        transition
-        for trajectory in trajectories
-        for transition in trajectory
-    ]
-    stats = get_transition_statistics(transitions)
     normalized_trajectories = [
         [
             get_normalized_transition(
@@ -118,5 +113,3 @@ def get_normalized_trajectories(
         for trajectory in trajectories
     ]
     return normalized_trajectories
-
-

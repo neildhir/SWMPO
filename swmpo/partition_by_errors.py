@@ -6,17 +6,13 @@ from swmpo.model import get_input_output_size
 from swmpo.partition import StatePartitionItem
 from swmpo.partition import get_sorted_partition
 from swmpo.transition_normalization import get_normalized_trajectories
+from swmpo.transition_normalization import get_transition_statistics
+from swmpo.transition_normalization import TransitionStatistics
 from swmpo.model import get_relu_mlp
 from dataclasses import dataclass
 from sklearn.cluster import KMeans
 import random
 import torch
-
-
-@dataclass
-class OptimizationResult:
-    partition: list[StatePartitionItem]
-    loss_log: list[float]
 
 
 def get_optimized_model(
@@ -149,7 +145,7 @@ def get_clusters(
     vector_indices = list[tuple[int, int]]()
     location_index = dict()
     for i, trajectory in enumerate(trajectories):
-        for j, transition in enumerate(trajectory):
+        for j, _ in enumerate(trajectory):
             location = (i, j)
             index = len(vector_indices)
             vector_indices.append(location)
@@ -157,8 +153,8 @@ def get_clusters(
 
     # Get the latent vector for each transition
     encoded_vectors = list()
-    for i, trajectory in enumerate(trajectories):
-        for j, transition in enumerate(trajectory):
+    for trajectory in trajectories:
+        for transition in trajectory:
             raw_vector = torch.cat([
                 transition.source_state,
                 transition.action,
@@ -309,6 +305,15 @@ def get_autoencoder(
     )
     return autoencoder
 
+
+@dataclass
+class OptimizationResult:
+    partition: list[StatePartitionItem]
+    loss_log: list[float]
+    autoencoder: AutoEncoder
+    autoencoder_normalization_stats: TransitionStatistics
+
+
 def get_optimized_error_partition(
         trajectories: list[list[Transition]],
         hidden_sizes: list[int],
@@ -327,7 +332,16 @@ def get_optimized_error_partition(
     # Normalize trajectory vectors
     if verbose:
         print("Normalizing trajectories for autoencoder")
-    normalized_trajectories = get_normalized_trajectories(trajectories)
+    transitions = [
+        transition
+        for trajectory in trajectories
+        for transition in trajectory
+    ]
+    normalization_stats = get_transition_statistics(transitions)
+    normalized_trajectories = get_normalized_trajectories(
+        trajectories,
+        normalization_stats,
+    )
 
     # Train autoencoder
     autoencoder = get_autoencoder(
@@ -379,6 +393,8 @@ def get_optimized_error_partition(
     optimization_result = OptimizationResult(
         partition=partition,
         loss_log=loss_log,
+        autoencoder=autoencoder,
+        autoencoder_normalization_stats=normalization_stats,
     )
     return optimization_result
 
@@ -429,5 +445,7 @@ def get_partition_biased_by_errors(
     optimization_result = OptimizationResult(
         partition=state_partition,
         loss_log=optimization_result.loss_log,
+        autoencoder=optimization_result.autoencoder,
+        autoencoder_normalization_stats=optimization_result.autoencoder_normalization_stats,
     )
     return optimization_result

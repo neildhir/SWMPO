@@ -72,3 +72,19 @@ def get_sorted_partition(
         )
     )))
     return sorted_partition
+
+
+def get_partition_modes(
+    trajectory: list[Transition],
+    partition: list[StatePartitionItem],
+) -> list[int]:
+    """Return the list of indices of each transition in the trajectory."""
+    modes = list()
+    for transition in trajectory:
+        index = None
+        for i, item in enumerate(partition):
+            if item_contains_transition(item, transition):
+                index = i
+        assert index is not None, "Partition doesn't contain transition!"
+        modes.append(index)
+    return modes
