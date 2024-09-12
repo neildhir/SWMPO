@@ -59,7 +59,7 @@ dynamics of the dynamical system.
 
 #### Partitioning
 
-Partitioning a dataset is implemented in `swmpo.partition_by_errors.get_partition_biased_by_errors`.
+Partitioning a dataset is implemented in `swmpo.partition_by_errors.get_partition`.
 
 The first step is to find out which transitions in the input dataset correspond
 to each state of the state machine.

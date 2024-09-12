@@ -3,6 +3,19 @@ local neural models."""
 from dataclasses import dataclass
 from swmpo.transition import Transition
 from swmpo.transition import get_vector
+from swmpo.transition import Transition
+from swmpo.model import get_input_output_size
+from swmpo.transition_normalization import VectorStats
+from swmpo.transition_normalization import get_vector_stats
+from swmpo.transition_normalization import get_normalized_vector
+from swmpo.transition_prunning import prune_short_transitions
+from swmpo.model import get_relu_mlp
+from dataclasses import dataclass
+from sklearn.preprocessing import StandardScaler
+import sklearn.cluster
+import umap
+import random
+import torch
 import torch
 
 
@@ -88,3 +101,437 @@ def get_partition_modes(
         assert index is not None, "Partition doesn't contain transition!"
         modes.append(index)
     return modes
+
+
+def get_optimized_model(
+        transitions: list[Transition],
+        hidden_sizes: list[int],
+        learning_rate: float,
+        iter_n: int,
+        dt: float,
+        seed: str,
+        batch_size: int,
+        device: str,
+        verbose: bool,
+        ) -> torch.nn.Module:
+    """Helper function to optimize the partition ensemble by error weighting."""
+    _random = random.Random(seed)
+
+    # Find size of the states
+    input_size, output_size = get_input_output_size(transitions[0])
+
+    # Initialize local models
+    model = get_relu_mlp(
+        input_size=input_size,
+        hidden_sizes=hidden_sizes,
+        output_size=output_size,
+        seed=str(_random.random()),
+    ).to(device).train(True)
+
+    # Initialize optimization algorithm
+    parameters = list()
+    parameters.extend(model.parameters())
+    optimizer = torch.optim.Adam(
+        params=parameters,
+        lr=learning_rate,
+    )
+    optimizer.zero_grad()
+
+    # Build regression targets
+    X_list = list()
+    Y_target_list = list()
+    for transition in transitions:
+        x = torch.cat([transition.source_state, transition.action])
+        X_list.append(x)
+        target = transition.next_state
+        Y_target_list.append(target)
+    X = torch.stack(X_list).clone().detach()
+    state_size = len(transitions[0].source_state)
+    X_state = X[:, :state_size]
+    Y_target = torch.stack(Y_target_list).clone().detach()
+
+    # Run gradient descent
+    loss_log = list()
+    indices = list(range(len(X)))
+    for iter_i in range(iter_n):
+
+        # Sample batch
+        i = _random.sample(indices, k=1)[0]
+        batch_is = list(range(min(i, len(indices)-2), min(len(indices), i+batch_size)))
+
+        X_batch = X[batch_is]
+        X_state_batch = X_state[batch_is]
+        Y_target_batch = Y_target[batch_is]
+        X_batch = X_batch.to(device=device)
+        X_state_batch = X_state_batch.to(device=device)
+        Y_target_batch = Y_target_batch.to(device=device)
+
+        # Step model. We are assuming data comes from an Euler-integrated
+        # simulation: x_{t+1} = x_t + f(x)*dt
+        # We want to approximate f(x)
+        X_dot = model(X_batch)
+        Y_predicted_per_model = X_state_batch + X_dot*dt
+
+        # Get model errors
+        errors = (Y_predicted_per_model - Y_target_batch).norm(dim=1)
+
+        # Aggregate weighted errors
+        loss = errors.mean()
+
+        # Step optimization algorithm
+        loss.backward()
+        optimizer.step()
+        optimizer.zero_grad()
+
+        # Log losses
+        loss_log.append(loss.item())
+
+        if verbose:
+            print(f"[get_optimized_error_partition] Iter: {iter_i}; Loss: {loss.item()}")
+
+    return model.eval()
+
+
+@dataclass
+class AutoEncoder:
+    encoder: torch.nn.Module
+    decoder: torch.nn.Module
+    encoder_normalization: VectorStats
+    decoder_normalization: VectorStats
+    loss_log: list[float]
+
+
+def get_embedded_transition(
+    transition: Transition,
+    autoencoder: AutoEncoder,
+) -> list[float]:
+    """Get the embedded representation of the given transition."""
+    raw_vector = torch.cat([
+        transition.source_state,
+        transition.action,
+        #transition.next_state,
+    ])
+    norm_vector = get_normalized_vector(raw_vector, autoencoder.encoder_normalization)
+    encoded_vector = autoencoder.encoder(norm_vector.unsqueeze(0)).squeeze()
+    return encoded_vector.detach().numpy().tolist()
+
+
+def get_clusters(
+    autoencoder: AutoEncoder,
+    trajectories: list[list[Transition]],
+    cluster_n: int,
+) -> list[set[tuple[int, int]]]:
+    """Partition the given dataset of transitions into disjoint subsets.
+    The returned sets contain the indices of the transitions in the set."""
+    # Bookkeeping
+    vector_indices = list[tuple[int, int]]()
+    location_index = dict()
+    for i, trajectory in enumerate(trajectories):
+        for j, _ in enumerate(trajectory):
+            location = (i, j)
+            index = len(vector_indices)
+            vector_indices.append(location)
+            location_index[location] = index
+
+    # Get the latent vector for each transition
+    encoded_vectors = list()
+    for trajectory in trajectories:
+        for transition in trajectory:
+            embedding = get_embedded_transition(
+                transition,
+                autoencoder=autoencoder,
+            )
+            encoded_vectors.append(embedding)
+    X = torch.tensor(encoded_vectors)
+
+    # Reduce dimensionality
+    X = StandardScaler().fit_transform(X)
+    reducer = umap.UMAP()
+    X = reducer.fit_transform(X)
+
+    # Cluster latent vectors
+    cluster = sklearn.cluster.KMeans(
+        n_clusters=cluster_n,
+    )
+    labels = cluster.fit_predict(X)
+
+    # Prune short transitions
+    new_labels = list(labels)
+    for i, trajectory in enumerate(trajectories):
+        # Reconstruct sequence of assigned modes
+        modes = list()
+        for j, transition in enumerate(trajectory):
+            location = (i, j)
+            index = location_index[location]
+            mode = labels[index]
+            modes.append(mode)
+
+        # Prune sequence of modes until convergence
+        new_modes = prune_short_transitions(modes)
+        while tuple(new_modes) != tuple(modes):
+            modes = new_modes
+            new_modes = prune_short_transitions(new_modes)
+
+        # Add new labels
+        for j, new_mode in enumerate(new_modes):
+            location = (i, j)
+            index = location_index[location]
+            new_labels[index] = new_mode
+    labels = new_labels
+
+    # Assemble clusters
+    clusters = [
+        set[tuple[int, int]]()
+        for _ in range(cluster_n)
+    ]
+    for i, cluster_i in enumerate(labels):
+        location = vector_indices[i]
+        clusters[cluster_i].add(location)
+    return clusters
+
+
+def get_predictive_residual_encoder(
+    trajectories: list[list[Transition]],
+    hidden_sizes: list[int],
+    latent_size: int,
+    learning_rate: float,
+    iter_n: int,
+    dt: float,
+    seed: str,
+    batch_size: int,
+    device: str,
+    verbose: bool,
+) -> AutoEncoder:
+    """Return an autoencoder optimized on the given dataset of transitions."""
+    _random = random.Random(seed)
+
+    # Flatten transitions
+    transitions = [
+        transition
+        for episode in trajectories
+        for transition in episode
+    ]
+
+    # Find size of the states
+    input_size, output_size = get_input_output_size(transitions[0])
+
+    # Initialize local models
+    encoder = get_relu_mlp(
+        input_size=input_size,
+        hidden_sizes=hidden_sizes,
+        output_size=latent_size,
+        seed=str(_random.random()),
+    ).to(device).train(True)
+    decoder = get_relu_mlp(
+        input_size=latent_size,
+        hidden_sizes=hidden_sizes,
+        output_size=output_size,
+        seed=str(_random.random()),
+    ).to(device).train(True)
+
+    # Initialize optimization algorithm
+    parameters = list()
+    parameters.extend(encoder.parameters())
+    parameters.extend(decoder.parameters())
+    optimizer = torch.optim.Adam(
+        params=parameters,
+        lr=learning_rate,
+    )
+    optimizer.zero_grad()
+
+    # Build regression targets
+    X_list = list()
+    Y_list = list()
+    for transition in transitions:
+        x = torch.cat([transition.source_state, transition.action])
+        X_list.append(x.tolist())
+        target = (transition.next_state - transition.source_state)/dt
+        Y_list.append(target.tolist())
+
+    encoder_normalization = get_vector_stats(X_list)
+    decoder_normalization = get_vector_stats(Y_list)
+    X_list = [get_normalized_vector(torch.tensor(x), encoder_normalization).tolist() for x in X_list]
+    Y_list = [get_normalized_vector(torch.tensor(y), decoder_normalization).tolist() for y in Y_list]
+
+    X = torch.tensor(X_list)
+    Y = torch.tensor(Y_list)
+
+    # Run gradient descent
+    loss_log = list()
+    indices = list(range(len(X)))
+    for iter_i in range(iter_n):
+
+        # Sample batch
+        batch_is = _random.sample(indices, k=min(batch_size, len(indices)))
+
+        X_batch = X[batch_is].to(device=device)
+        Y_batch = Y[batch_is].to(device=device)
+
+        # Get autoencoder output
+        Y_predicted = decoder(encoder(X_batch))
+
+        # Get model errors
+        errors = (Y_predicted - Y_batch).norm(dim=1)
+
+        # Add normalization
+        #theta = [p.flatten() for p in parameters]
+        #regularization = torch.cat(theta).flatten().norm()
+
+        # Aggregate weighted errors
+        loss = errors.mean() #+ regularization
+
+        # Step optimization algorithm
+        loss.backward()
+        optimizer.step()
+        optimizer.zero_grad()
+
+        # Log losses
+        loss_log.append(loss.item())
+
+        if verbose:
+            print(f"[get_optimized_error_partition] Iter: {iter_i}; Loss: {loss.item()}")
+
+    autoencoder = AutoEncoder(
+        encoder=encoder.eval(),
+        decoder=decoder.eval(),
+        encoder_normalization=encoder_normalization,
+        decoder_normalization=decoder_normalization,
+        loss_log=loss_log,
+    )
+    return autoencoder
+
+
+@dataclass
+class OptimizationResult:
+    partition: list[StatePartitionItem]
+    loss_log: list[float]
+    autoencoder: AutoEncoder
+
+
+def get_optimized_error_partition(
+        trajectories: list[list[Transition]],
+        hidden_sizes: list[int],
+        learning_rate: float,
+        latent_size: int,
+        iter_n: int,
+        dt: float,
+        size: int,
+        seed: str,
+        batch_size: int,
+        device: str,
+        verbose: bool,
+        ) -> OptimizationResult:
+    """Helper function to optimize the partition ensemble by error weighting."""
+    _random = random.Random(seed)
+
+    # Normalize trajectory vectors
+    if verbose:
+        print("Normalizing trajectories for autoencoder")
+
+    # Train autoencoder
+    autoencoder = get_predictive_residual_encoder(
+        trajectories=trajectories,
+        hidden_sizes=hidden_sizes,
+        learning_rate=learning_rate,
+        latent_size=latent_size,
+        iter_n=iter_n,
+        seed=str(_random.random()),
+        dt=dt,
+        batch_size=batch_size,
+        device=device,
+        verbose=verbose,
+    )
+
+    # Cluster latent state
+    clusters = get_clusters(
+        autoencoder=autoencoder,
+        trajectories=trajectories,
+        cluster_n=size,
+    )
+
+    # Assemble partition items
+    partition = list[StatePartitionItem]()
+    for cluster in clusters:
+        subset = [
+            trajectories[i][j]
+            for (i, j) in cluster
+        ]
+        model = get_optimized_model(
+            transitions=subset,
+            hidden_sizes=hidden_sizes,
+            learning_rate=learning_rate,
+            iter_n=iter_n,
+            dt=dt,
+            seed=str(_random.random()),
+            batch_size=batch_size,
+            device=device,
+            verbose=verbose,
+        )
+        partition_item = StatePartitionItem(
+            local_model=model,
+            subset=subset,
+            hidden_sizes=hidden_sizes,
+        )
+        partition.append(partition_item)
+
+    # Assemble result
+    loss_log = autoencoder.loss_log
+    optimization_result = OptimizationResult(
+        partition=partition,
+        loss_log=loss_log,
+        autoencoder=autoencoder,
+    )
+    return optimization_result
+
+
+def get_partition(
+        episodes: list[list[Transition]],
+        hidden_sizes: list[int],
+        learning_rate: float,
+        latent_size: int,
+        optimization_iter_n: int,
+        dt: float,
+        size: int,
+        seed: str,
+        batch_size: int,
+        device: str,
+        verbose: bool,
+        ) -> OptimizationResult:
+    """Returns a partition of the set of transitions in the given episodes.
+    Each subset of the partition has a corresponding neural model of the
+    dynamics in that subset.
+
+    The returned state machine will be sorted so that the first item contains
+    the first transition in the input episodes. If that is not possible,
+    `PartitionSortingError` will be raised.
+    """
+    _random = random.Random(seed)
+
+    # Optimize smooth partition
+    optimization_result = get_optimized_error_partition(
+        trajectories=episodes,
+        hidden_sizes=hidden_sizes,
+        learning_rate=learning_rate,
+        iter_n=optimization_iter_n,
+        dt=dt,
+        latent_size=latent_size,
+        size=size,
+        verbose=verbose,
+        batch_size=batch_size,
+        device=device,
+        seed=str(_random.random()),
+    )
+
+    # Sort state partition so that the first item contains the first
+    # transition of the episodes
+    state_partition = get_sorted_partition(
+        episodes=episodes,
+        partition=optimization_result.partition,
+    )
+
+    optimization_result = OptimizationResult(
+        partition=state_partition,
+        loss_log=optimization_result.loss_log,
+        autoencoder=optimization_result.autoencoder,
+    )
+    return optimization_result
