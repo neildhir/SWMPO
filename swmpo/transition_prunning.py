@@ -356,3 +356,26 @@ def get_greedily_prunned_partition(
 
     # Reassemble partition
     return new_partition
+
+
+def prune_short_transitions(
+    modes: list[int],
+) -> list[int]:
+    """Prune short transitions."""
+    new_modes = list()
+    for i, label in enumerate(modes):
+        # Do not prune the ends
+        new_mode: int
+        if i == 0:
+            new_mode = label
+        elif i == len(modes) - 1:
+            new_mode = label
+        else:
+            prev_label = modes[i-1]
+            next_label = modes[i+1]
+            if prev_label == next_label:
+                new_mode = prev_label
+            else:
+                new_mode = label
+        new_modes.append(new_mode)
+    return new_modes

@@ -6,57 +6,77 @@ import torch
 
 
 @dataclass
+class VectorStats:
+    means: list[float]
+    maxs: list[float]
+    mins: list[float]
+    stdevs: list[float]
+
+
+def get_vector_stats(vectors: list[list[float]]) -> VectorStats:
+    feature_vals: list[list[float]] = torch.tensor(vectors).transpose(0, 1).tolist()
+    means = [
+        statistics.mean(vals)
+        for vals in feature_vals
+    ]
+    stdevs = [
+        statistics.stdev(vals)
+        for vals in feature_vals
+    ]
+    maxs = [
+        max(vals)
+        for vals in feature_vals
+    ]
+    mins = [
+        min(vals)
+        for vals in feature_vals
+    ]
+    normalization = VectorStats(
+        means=means,
+        maxs=maxs,
+        mins=mins,
+        stdevs=stdevs,
+    )
+    return normalization
+
+
+def get_normalized_vector(
+    vector: torch.Tensor,
+    stats: VectorStats,
+) -> torch.Tensor:
+    vals = [
+        (val-stats.means[i])/stats.stdevs[i]
+        for i, val in enumerate(vector)
+    ]
+    norm_vec = torch.stack(vals)
+    return norm_vec
+
+
+@dataclass
 class TransitionStatistics:
     """Per-feature statistics."""
-    state_means: list[float]
-    state_stdevs: list[float]
-    action_means: list[float]
-    action_stdevs: list[float]
+    state_normalization: VectorStats
+    action_normalization: VectorStats
 
 
 def get_transition_statistics(
     transitions: list[Transition],
 ) -> TransitionStatistics:
-    state_feature_n = len(transitions[0].source_state)
-    action_feature_n = len(transitions[0].action)
-
-    state_feature_values = [list() for _ in range(state_feature_n)]
-    action_feature_values = [list() for _ in range(action_feature_n)]
+    state_vectors = list()
+    action_vectors = list()
 
     for transition in transitions:
-        s1 = transition.source_state.tolist()
-        s2 = transition.source_state.tolist()
-        a = transition.action.tolist()
+        # We only use source state because next state will be a source
+        # state of some other vector
+        state_vectors.append(transition.source_state.tolist())
+        action_vectors.append(transition.action.tolist())
 
-        for s in [s1, s2]:
-            for i, value in enumerate(s):
-                state_feature_values[i].append(value)
-
-        for i, value in enumerate(a):
-            action_feature_values[i].append(value)
-
-    state_means = [
-        statistics.mean(vals)
-        for vals in state_feature_values
-    ]
-    state_stdevs = [
-        statistics.stdev(vals)
-        for vals in state_feature_values
-    ]
-    action_means = [
-        statistics.mean(vals)
-        for vals in action_feature_values
-    ]
-    action_stdevs = [
-        statistics.stdev(vals)
-        for vals in action_feature_values
-    ]
+    state_normalization = get_vector_stats(state_vectors)
+    action_normalization = get_vector_stats(action_vectors)
 
     stats = TransitionStatistics(
-        state_means=state_means,
-        state_stdevs=state_stdevs,
-        action_means=action_means,
-        action_stdevs=action_stdevs,
+        state_normalization=state_normalization,
+        action_normalization=action_normalization,
     )
     return stats
 
@@ -65,24 +85,14 @@ def get_normalized_state(
     state: torch.Tensor,
     stats: TransitionStatistics,
 ) -> torch.Tensor:
-    vals = [
-        (val-stats.state_means[i])/stats.state_stdevs[i]
-        for i, val in enumerate(state)
-    ]
-    norm_state = torch.stack(vals)
-    return norm_state
+    return get_normalized_vector(state, stats.state_normalization)
 
 
 def get_normalized_action(
     action: torch.Tensor,
     stats: TransitionStatistics,
 ) -> torch.Tensor:
-    vals = [
-        (val-stats.action_means[i])/stats.action_stdevs[i]
-        for i, val in enumerate(action)
-    ]
-    norm_state = torch.stack(vals)
-    return norm_state
+    return get_normalized_vector(action, stats.action_normalization)
 
 
 def get_normalized_transition(
