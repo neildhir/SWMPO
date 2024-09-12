@@ -342,11 +342,6 @@ def get_optimized_error_partition(
     # Normalize trajectory vectors
     if verbose:
         print("Normalizing trajectories for autoencoder")
-    transitions = [
-        transition
-        for trajectory in trajectories
-        for transition in trajectory
-    ]
 
     # Train autoencoder
     autoencoder = get_predictive_residual_encoder(
