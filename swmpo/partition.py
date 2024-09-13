@@ -8,7 +8,7 @@ from swmpo.model import get_input_output_size
 from swmpo.transition_normalization import VectorStats
 from swmpo.transition_normalization import get_vector_stats
 from swmpo.transition_normalization import get_normalized_vector
-from swmpo.transition_prunning import prune_short_transitions
+from swmpo.transition_prunning.island_prunning import prune_short_transitions
 from swmpo.model import get_relu_mlp
 from dataclasses import dataclass
 from sklearn.preprocessing import StandardScaler
@@ -220,6 +220,7 @@ def get_clusters(
     autoencoder: AutoEncoder,
     trajectories: list[list[Transition]],
     cluster_n: int,
+    min_island_size: int,
 ) -> list[set[tuple[int, int]]]:
     """Partition the given dataset of transitions into disjoint subsets.
     The returned sets contain the indices of the transitions in the set."""
@@ -267,10 +268,7 @@ def get_clusters(
             modes.append(mode)
 
         # Prune sequence of modes until convergence
-        new_modes = prune_short_transitions(modes)
-        while tuple(new_modes) != tuple(modes):
-            modes = new_modes
-            new_modes = prune_short_transitions(new_modes)
+        new_modes = prune_short_transitions(modes, min_island_size)
 
         # Add new labels
         for j, new_mode in enumerate(new_modes):
@@ -409,18 +407,19 @@ class OptimizationResult:
 
 
 def get_optimized_error_partition(
-        trajectories: list[list[Transition]],
-        hidden_sizes: list[int],
-        learning_rate: float,
-        latent_size: int,
-        iter_n: int,
-        dt: float,
-        size: int,
-        seed: str,
-        batch_size: int,
-        device: str,
-        verbose: bool,
-        ) -> OptimizationResult:
+    trajectories: list[list[Transition]],
+    hidden_sizes: list[int],
+    learning_rate: float,
+    latent_size: int,
+    iter_n: int,
+    dt: float,
+    size: int,
+    seed: str,
+    min_island_size: int,
+    batch_size: int,
+    device: str,
+    verbose: bool,
+) -> OptimizationResult:
     """Helper function to optimize the partition ensemble by error weighting."""
     _random = random.Random(seed)
 
@@ -447,6 +446,7 @@ def get_optimized_error_partition(
         autoencoder=autoencoder,
         trajectories=trajectories,
         cluster_n=size,
+        min_island_size=min_island_size,
     )
 
     # Assemble partition items
@@ -485,18 +485,19 @@ def get_optimized_error_partition(
 
 
 def get_partition(
-        episodes: list[list[Transition]],
-        hidden_sizes: list[int],
-        learning_rate: float,
-        latent_size: int,
-        optimization_iter_n: int,
-        dt: float,
-        size: int,
-        seed: str,
-        batch_size: int,
-        device: str,
-        verbose: bool,
-        ) -> OptimizationResult:
+    episodes: list[list[Transition]],
+    hidden_sizes: list[int],
+    learning_rate: float,
+    latent_size: int,
+    optimization_iter_n: int,
+    dt: float,
+    size: int,
+    min_island_size: int,
+    seed: str,
+    batch_size: int,
+    device: str,
+    verbose: bool,
+) -> OptimizationResult:
     """Returns a partition of the set of transitions in the given episodes.
     Each subset of the partition has a corresponding neural model of the
     dynamics in that subset.
@@ -518,6 +519,7 @@ def get_partition(
         size=size,
         verbose=verbose,
         batch_size=batch_size,
+        min_island_size=min_island_size,
         device=device,
         seed=str(_random.random()),
     )
