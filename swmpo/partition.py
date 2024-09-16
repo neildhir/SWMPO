@@ -3,19 +3,15 @@ local neural models."""
 from dataclasses import dataclass
 from swmpo.transition import Transition
 from swmpo.transition import get_vector
-from swmpo.transition import Transition
 from swmpo.model import get_input_output_size
 from swmpo.transition_normalization import VectorStats
 from swmpo.transition_normalization import get_vector_stats
 from swmpo.transition_normalization import get_normalized_vector
 from swmpo.transition_prunning.island_prunning import prune_short_transitions
 from swmpo.model import get_relu_mlp
-from dataclasses import dataclass
 from sklearn.preprocessing import StandardScaler
 import sklearn.cluster
-import umap
 import random
-import torch
 import torch
 
 
@@ -211,7 +207,10 @@ def get_embedded_transition(
         transition.action,
         #transition.next_state,
     ])
-    norm_vector = get_normalized_vector(raw_vector, autoencoder.encoder_normalization)
+    norm_vector = get_normalized_vector(
+        raw_vector,
+        autoencoder.encoder_normalization,
+    )
     encoded_vector = autoencoder.encoder(norm_vector.unsqueeze(0)).squeeze()
     return encoded_vector.detach().numpy().tolist()
 
@@ -247,14 +246,15 @@ def get_clusters(
 
     # Reduce dimensionality
     X = StandardScaler().fit_transform(X)
-    reducer = umap.UMAP()
-    X = reducer.fit_transform(X)
 
     # Cluster latent vectors
     cluster = sklearn.cluster.KMeans(
         n_clusters=cluster_n,
     )
     labels = cluster.fit_predict(X)
+
+    for trajectory in trajectories:
+        assert len(trajectory) > 0
 
     # Prune short transitions
     new_labels = list(labels)
@@ -267,7 +267,7 @@ def get_clusters(
             mode = labels[index]
             modes.append(mode)
 
-        # Prune sequence of modes until convergence
+        # Prune sequence of modes
         new_modes = prune_short_transitions(modes, min_island_size)
 
         # Add new labels
@@ -348,8 +348,14 @@ def get_predictive_residual_encoder(
 
     encoder_normalization = get_vector_stats(X_list)
     decoder_normalization = get_vector_stats(Y_list)
-    X_list = [get_normalized_vector(torch.tensor(x), encoder_normalization).tolist() for x in X_list]
-    Y_list = [get_normalized_vector(torch.tensor(y), decoder_normalization).tolist() for y in Y_list]
+    X_list = [
+        get_normalized_vector(torch.tensor(x), encoder_normalization).tolist()
+        for x in X_list
+    ]
+    Y_list = [
+        get_normalized_vector(torch.tensor(y), decoder_normalization).tolist()
+        for y in Y_list
+    ]
 
     X = torch.tensor(X_list)
     Y = torch.tensor(Y_list)
@@ -387,7 +393,7 @@ def get_predictive_residual_encoder(
         loss_log.append(loss.item())
 
         if verbose:
-            print(f"[get_optimized_error_partition] Iter: {iter_i}; Loss: {loss.item()}")
+            print(f"[get_predictive_residual_encoder] Iter: {iter_i}; Loss: {loss.item()}")
 
     autoencoder = AutoEncoder(
         encoder=encoder.eval(),
