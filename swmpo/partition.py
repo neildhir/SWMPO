@@ -10,9 +10,11 @@ from swmpo.transition_normalization import get_normalized_vector
 from swmpo.transition_prunning.island_prunning import prune_short_transitions
 from swmpo.model import get_relu_mlp
 from sklearn.preprocessing import StandardScaler
+from functools import cached_property
 import sklearn.cluster
 import random
 import torch
+from torch.distributions.normal import Normal
 import umap
 
 
@@ -22,6 +24,14 @@ class StatePartitionItem:
     local_model: torch.nn.Module
     subset: list[Transition]
     hidden_sizes: list[int]
+
+    @cached_property
+    def transition_vectors_as_set_of_tuples(self) -> set[tuple[float, ...]]:
+        vectors = set[tuple[float, ...]]()
+        for transition2 in self.subset:
+            x = get_vector(transition2.source_state, transition2.action)
+            vectors.add(tuple(x.tolist()))
+        return vectors
 
 
 class PartitionSortingError(Exception):
@@ -34,12 +44,8 @@ def item_contains_transition(
         ) -> bool:
     """Return whether the transition appears
     in the partition item."""
-    for transition2 in item.subset:
-        x1 = get_vector(transition.source_state, transition.action)
-        x2 = get_vector(transition2.source_state, transition2.action)
-        if x1.equal(x2):
-            return True
-    return False
+    x = tuple(get_vector(transition.source_state, transition.action).tolist())
+    return x in item.transition_vectors_as_set_of_tuples
 
 
 def get_initial_transition_n(
@@ -300,6 +306,24 @@ def get_clusters(
     return clusters
 
 
+def get_mean_information_content(
+    X: torch.tensor,  # shape (vector_n, feature_n)
+) -> torch.Tensor:
+    """Return the mean information content of the given set of vectors
+    with respect to a multi-variate Gaussian distribution centered at 0
+    with unit variance."""
+    # Get the log probability of each vector
+    _, feature_n = X.size()
+    loc = torch.zeros((feature_n,))
+    scale = torch.ones((feature_n,))
+    distribution = Normal(loc, scale)
+    log_probs = torch.stack([
+        distribution.log_prob(vector)
+        for vector in X
+    ])
+    return (-log_probs).sum().mean()
+
+
 def get_predictive_residual_encoder(
     trajectories: list[list[Transition]],
     hidden_sizes: list[int],
@@ -309,6 +333,7 @@ def get_predictive_residual_encoder(
     dt: float,
     seed: str,
     batch_size: int,
+    information_content_regularization_scale: float,
     device: str,
     verbose: bool,
 ) -> AutoEncoder:
@@ -384,17 +409,18 @@ def get_predictive_residual_encoder(
         Y_batch = Y[batch_is].to(device=device)
 
         # Get autoencoder output
-        Y_predicted = decoder(encoder(X_batch))
+        X_encoded = encoder(X_batch)
+        Y_predicted = decoder(X_encoded)
 
         # Get model errors
-        errors = (Y_predicted - Y_batch).norm(dim=1)
+        errors = (Y_predicted - Y_batch)
 
-        # Add normalization
-        #theta = [p.flatten() for p in parameters]
-        #regularization = torch.cat(theta).flatten().norm()
+        # Get information bottleneck regularization term
+        information_content = information_content_regularization_scale * \
+            get_mean_information_content(X_encoded)
 
         # Aggregate weighted errors
-        loss = errors.mean() #+ regularization
+        loss = errors.square().mean() + information_content
 
         # Step optimization algorithm
         loss.backward()
@@ -432,6 +458,7 @@ def get_optimized_error_partition(
     iter_n: int,
     mode_model_iter_n: int,
     clustering_dimensionality_reduce: int | None,
+    clustering_information_content_regularization_scale: float,
     dt: float,
     size: int,
     seed: str,
@@ -457,6 +484,7 @@ def get_optimized_error_partition(
         seed=str(_random.random()),
         dt=dt,
         batch_size=batch_size,
+        information_content_regularization_scale=clustering_information_content_regularization_scale,
         device=device,
         verbose=verbose,
     )
@@ -513,6 +541,7 @@ def get_partition(
     optimization_iter_n: int,
     mode_model_iter_n: int,
     clustering_dimensionality_reduce: int | None,
+    clustering_information_content_regularization_scale: float,
     dt: float,
     size: int,
     min_island_size: int,
@@ -541,6 +570,7 @@ def get_partition(
         latent_size=latent_size,
         mode_model_iter_n=mode_model_iter_n,
         clustering_dimensionality_reduce=clustering_dimensionality_reduce,
+        clustering_information_content_regularization_scale=clustering_information_content_regularization_scale,
         size=size,
         verbose=verbose,
         batch_size=batch_size,
