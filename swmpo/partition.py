@@ -13,6 +13,7 @@ from sklearn.preprocessing import StandardScaler
 import sklearn.cluster
 import random
 import torch
+import umap
 
 
 @dataclass
@@ -220,6 +221,7 @@ def get_clusters(
     trajectories: list[list[Transition]],
     cluster_n: int,
     min_island_size: int,
+    dimensionality_reduce: int | None,
 ) -> list[set[tuple[int, int]]]:
     """Partition the given dataset of transitions into disjoint subsets.
     The returned sets contain the indices of the transitions in the set."""
@@ -244,8 +246,11 @@ def get_clusters(
             encoded_vectors.append(embedding)
     X = torch.tensor(encoded_vectors)
 
-    # Reduce dimensionality
+    # Normalize embeddings
     X = StandardScaler().fit_transform(X)
+    if dimensionality_reduce is not None:
+        reducer = umap.UMAP(n_components=dimensionality_reduce)
+        X = reducer.fit_transform(X)
 
     # Cluster latent vectors
     cluster = sklearn.cluster.KMeans(
@@ -285,6 +290,13 @@ def get_clusters(
     for i, cluster_i in enumerate(labels):
         location = vector_indices[i]
         clusters[cluster_i].add(location)
+
+    # Remove empty clusters
+    clusters = [
+        cluster
+        for cluster in clusters
+        if len(cluster) > 0
+    ]
     return clusters
 
 
@@ -418,6 +430,8 @@ def get_optimized_error_partition(
     learning_rate: float,
     latent_size: int,
     iter_n: int,
+    mode_model_iter_n: int,
+    clustering_dimensionality_reduce: int | None,
     dt: float,
     size: int,
     seed: str,
@@ -453,6 +467,7 @@ def get_optimized_error_partition(
         trajectories=trajectories,
         cluster_n=size,
         min_island_size=min_island_size,
+        dimensionality_reduce=clustering_dimensionality_reduce,
     )
 
     # Assemble partition items
@@ -466,7 +481,7 @@ def get_optimized_error_partition(
             transitions=subset,
             hidden_sizes=hidden_sizes,
             learning_rate=learning_rate,
-            iter_n=iter_n,
+            iter_n=mode_model_iter_n,
             dt=dt,
             seed=str(_random.random()),
             batch_size=batch_size,
@@ -496,6 +511,8 @@ def get_partition(
     learning_rate: float,
     latent_size: int,
     optimization_iter_n: int,
+    mode_model_iter_n: int,
+    clustering_dimensionality_reduce: int | None,
     dt: float,
     size: int,
     min_island_size: int,
@@ -522,6 +539,8 @@ def get_partition(
         iter_n=optimization_iter_n,
         dt=dt,
         latent_size=latent_size,
+        mode_model_iter_n=mode_model_iter_n,
+        clustering_dimensionality_reduce=clustering_dimensionality_reduce,
         size=size,
         verbose=verbose,
         batch_size=batch_size,
