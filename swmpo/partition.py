@@ -14,8 +14,13 @@ from functools import cached_property
 import sklearn.cluster
 import random
 import torch
-from torch.distributions.normal import Normal
+from torch.distributions.multivariate_normal import MultivariateNormal
 import umap
+
+# Avoid pytorch from doing threading. This is so that the script doesn't
+# take over the computer's resources. You can remove these lines if not running
+# on a lab computer.
+torch.set_num_threads(1)
 
 
 @dataclass
@@ -117,7 +122,8 @@ def get_optimized_model(
         device: str,
         verbose: bool,
         ) -> torch.nn.Module:
-    """Helper function to optimize the partition ensemble by error weighting."""
+    """Helper function to optimize the partition ensemble by error
+    weighting."""
     _random = random.Random(seed)
 
     # Find size of the states
@@ -160,7 +166,9 @@ def get_optimized_model(
 
         # Sample batch
         i = _random.sample(indices, k=1)[0]
-        batch_is = list(range(min(i, len(indices)-2), min(len(indices), i+batch_size)))
+        batch_is = list(
+            range(min(i, len(indices)-2), min(len(indices), i+batch_size))
+        )
 
         X_batch = X[batch_is]
         X_state_batch = X_state[batch_is]
@@ -192,7 +200,7 @@ def get_optimized_model(
         if verbose:
             print(f"[get_optimized_error_partition] Iter: {iter_i}; Loss: {loss.item()}")
 
-    return model.eval()
+    return model.eval().cpu()
 
 
 @dataclass
@@ -207,19 +215,20 @@ class AutoEncoder:
 def get_embedded_transition(
     transition: Transition,
     autoencoder: AutoEncoder,
+    device: str,
 ) -> list[float]:
     """Get the embedded representation of the given transition."""
     raw_vector = torch.cat([
         transition.source_state,
         transition.action,
-        #transition.next_state,
+        # transition.next_state,
     ])
     norm_vector = get_normalized_vector(
         raw_vector,
         autoencoder.encoder_normalization,
-    )
+    ).to(device)
     encoded_vector = autoencoder.encoder(norm_vector.unsqueeze(0)).squeeze()
-    return encoded_vector.detach().numpy().tolist()
+    return encoded_vector.detach().cpu().numpy().tolist()
 
 
 def get_clusters(
@@ -228,6 +237,7 @@ def get_clusters(
     cluster_n: int,
     min_island_size: int,
     dimensionality_reduce: int | None,
+    device: str,
 ) -> list[set[tuple[int, int]]]:
     """Partition the given dataset of transitions into disjoint subsets.
     The returned sets contain the indices of the transitions in the set."""
@@ -248,6 +258,7 @@ def get_clusters(
             embedding = get_embedded_transition(
                 transition,
                 autoencoder=autoencoder,
+                device=device,
             )
             encoded_vectors.append(embedding)
     X = torch.tensor(encoded_vectors)
@@ -311,17 +322,110 @@ def get_mean_information_content(
 ) -> torch.Tensor:
     """Return the mean information content of the given set of vectors
     with respect to a multi-variate Gaussian distribution centered at 0
-    with unit variance."""
+    with unit variance.
+
+    We assume features are independent.
+    """
     # Get the log probability of each vector
     _, feature_n = X.size()
     loc = torch.zeros((feature_n,))
     scale = torch.ones((feature_n,))
-    distribution = Normal(loc, scale)
+    # Because we assume the variables are independent, then we use
+    # a diagonal covariance matrix
+    covariance_matrix = torch.diag(scale)
+    n = MultivariateNormal(
+        loc=loc,
+        covariance_matrix=covariance_matrix,
+    )
     log_probs = torch.stack([
-        distribution.log_prob(vector)
+        n.log_prob(vector)
         for vector in X
     ])
     return (-log_probs).sum().mean()
+
+
+def get_distribution(X: torch.Tensor) -> MultivariateNormal:
+    """Return the Gaussian that maximizes the likelihood of the given
+    list of vectors. X is assumed to be of shape (sample_n, feature_n).
+
+    (This assumes variables
+    """
+    sample_n, feature_n = X.size()
+    features = X.T
+    feature_stdevs, feature_means = torch.std_mean(features, dim=1)
+
+    # HACK: make sure features don't have zero stdev
+    for i in range(len(feature_stdevs)):
+        if not feature_stdevs[i].is_nonzero():
+            continue
+            print("[get_distribution] Feature with zero stdev!")
+            feature_stdevs[i] = torch.tensor(0.0001)
+    # /HACk
+
+    # Because we assume the variables are independent, then we use
+    # a diagonal covariance matrix
+    covariance_matrix = torch.diag(feature_stdevs)
+
+    assert tuple(feature_means.size()) == (feature_n,)
+    assert tuple(covariance_matrix.size()) == (feature_n, feature_n)
+    n = MultivariateNormal(
+        loc=feature_means,
+        covariance_matrix=covariance_matrix,
+    )
+    return n
+
+
+def get_mutual_information(
+    X: torch.Tensor,
+    Y: torch.Tensor,
+) -> torch.Tensor:
+    """Approximate the mutual information between X and Y.
+
+    This assumes that the distributions P_X, P_Y and P_(X, Y) are
+    Gaussians.
+
+    X and Y are assumed to be of shape (sample_n, features1_n) and
+    (sample_n, features2_n) respectively.
+    """
+    # Characterize P(X, Y), P(X) and P(Y)
+    PX = get_distribution(X)
+    PY = get_distribution(Y)
+    XY = torch.cat([X, Y], dim=1)
+    PXY = get_distribution(XY)
+
+    # Formula is
+    # I(X, Y) = \int x in X \int y in Y P(x, y) * log(P(x, y)/(P(x)*P(y))) dxdy
+    #         = \int x in X \int y in Y P(x, y) * (log(P(x, y)) - log(P(x)*log(P(y)))) dxdy
+    #         = \int x in X \int y in Y P(x, y) * (log(P(x, y)) - (log(P(x)) + log(P(y)))) dxdy
+    #
+    # Making \int and log(P(-)) notation more concise
+    #
+    #         = int x int y  P(x, y) * (logP(x, y) - (logP(x) + logP(y))) dxdy
+    #         = int x int y  P(x, y) * (logP(x, y) - logP(x) - logP(y)) dxdy
+    log_pX = PX.log_prob(X)
+    log_pY = PY.log_prob(Y)
+
+    # Speed
+    pos = dict()
+    allpairs = list()
+    for i, x in enumerate(X):
+        for j, y in enumerate(Y):
+            pos[(i, j)] = len(allpairs)
+            allpairs.append(torch.cat([x, y]))
+    log_pXY = PXY.log_prob(torch.stack(allpairs))
+    # /Speed
+
+    summands = list()
+    for i, _ in enumerate(X):
+        log_px = log_pX[i]
+        for j, _ in enumerate(Y):
+            log_py = log_pY[j]
+            log_pxy = log_pXY[pos[(i, j)]]
+            pxy = log_pxy.exp()
+            summand = pxy * (log_pxy - log_px - log_py)
+            summands.append(summand)
+
+    return torch.mean(torch.stack(summands))
 
 
 def get_predictive_residual_encoder(
@@ -348,19 +452,20 @@ def get_predictive_residual_encoder(
     ]
 
     # Find size of the states
-    input_size, output_size = get_input_output_size(transitions[0])
+    state_size = len(transitions[0].source_state)
+    action_size = len(transitions[0].action)
 
     # Initialize local models
     encoder = get_relu_mlp(
-        input_size=input_size,
+        input_size=state_size+action_size,
         hidden_sizes=hidden_sizes,
         output_size=latent_size,
         seed=str(_random.random()),
     ).to(device).train(True)
     decoder = get_relu_mlp(
-        input_size=latent_size,
+        input_size=latent_size+action_size,
         hidden_sizes=hidden_sizes,
-        output_size=output_size,
+        output_size=state_size,
         seed=str(_random.random()),
     ).to(device).train(True)
 
@@ -377,14 +482,17 @@ def get_predictive_residual_encoder(
     # Build regression targets
     X_list = list()
     Y_list = list()
+    U_list = list()
     for transition in transitions:
         x = torch.cat([transition.source_state, transition.action])
         X_list.append(x.tolist())
+        U_list.append(transition.action.tolist())
         target = (transition.next_state - transition.source_state)/dt
         Y_list.append(target.tolist())
 
     encoder_normalization = get_vector_stats(X_list)
     decoder_normalization = get_vector_stats(Y_list)
+    action_normalization = get_vector_stats(U_list)
     X_list = [
         get_normalized_vector(torch.tensor(x), encoder_normalization).tolist()
         for x in X_list
@@ -393,9 +501,14 @@ def get_predictive_residual_encoder(
         get_normalized_vector(torch.tensor(y), decoder_normalization).tolist()
         for y in Y_list
     ]
+    U_list = [
+        get_normalized_vector(torch.tensor(u), action_normalization).tolist()
+        for u in U_list
+    ]
 
     X = torch.tensor(X_list)
     Y = torch.tensor(Y_list)
+    U = torch.tensor(U_list)
 
     # Run gradient descent
     loss_log = list()
@@ -405,12 +518,13 @@ def get_predictive_residual_encoder(
         # Sample batch
         batch_is = _random.sample(indices, k=min(batch_size, len(indices)))
 
-        X_batch = X[batch_is].to(device=device)
-        Y_batch = Y[batch_is].to(device=device)
+        X_batch = X[batch_is].clone().detach().to(device=device)
+        Y_batch = Y[batch_is].clone().detach().to(device=device)
+        U_batch = U[batch_is].clone().detach().to(device=device)
 
         # Get autoencoder output
         X_encoded = encoder(X_batch)
-        Y_predicted = decoder(X_encoded)
+        Y_predicted = decoder(torch.cat([X_encoded, U_batch], dim=1))
 
         # Get model errors
         errors = (Y_predicted - Y_batch)
@@ -419,8 +533,14 @@ def get_predictive_residual_encoder(
         information_content = information_content_regularization_scale * \
             get_mean_information_content(X_encoded)
 
+        # Get mutual information bottleneck regularization term
+        mutual_information = information_content_regularization_scale *\
+            get_mutual_information(X_encoded, Y_batch)
+
         # Aggregate weighted errors
-        loss = errors.square().mean() + information_content
+        loss = errors.square().mean()
+        #loss = loss + information_content
+        loss = loss + mutual_information
 
         # Step optimization algorithm
         loss.backward()
@@ -496,6 +616,7 @@ def get_optimized_error_partition(
         cluster_n=size,
         min_island_size=min_island_size,
         dimensionality_reduce=clustering_dimensionality_reduce,
+        device=device,
     )
 
     # Assemble partition items
