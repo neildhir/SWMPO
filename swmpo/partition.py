@@ -354,13 +354,12 @@ def get_distribution(X: torch.Tensor) -> MultivariateNormal:
     features = X.T
     feature_stdevs, feature_means = torch.std_mean(features, dim=1)
 
-    # HACK: make sure features don't have zero stdev
-    for i in range(len(feature_stdevs)):
-        if not feature_stdevs[i].is_nonzero():
-            continue
-            print("[get_distribution] Feature with zero stdev!")
-            feature_stdevs[i] = torch.tensor(0.0001)
-    # /HACk
+    ## HACK: make sure features don't have zero stdev
+    #for i in range(len(feature_stdevs)):
+    #    if not feature_stdevs[i].is_nonzero():
+    #        print("[get_distribution] Feature with zero stdev!")
+    #        feature_stdevs[i] = torch.tensor(0.0001)
+    ## /HACk
 
     # Because we assume the variables are independent, then we use
     # a diagonal covariance matrix
@@ -438,6 +437,7 @@ def get_predictive_residual_encoder(
     seed: str,
     batch_size: int,
     information_content_regularization_scale: float,
+    mutual_information_content_regularization_scale: float,
     device: str,
     verbose: bool,
 ) -> AutoEncoder:
@@ -534,12 +534,12 @@ def get_predictive_residual_encoder(
             get_mean_information_content(X_encoded)
 
         # Get mutual information bottleneck regularization term
-        mutual_information = information_content_regularization_scale *\
+        mutual_information = mutual_information_content_regularization_scale *\
             get_mutual_information(X_encoded, Y_batch)
 
         # Aggregate weighted errors
         loss = errors.square().mean()
-        #loss = loss + information_content
+        loss = loss + information_content
         loss = loss + mutual_information
 
         # Step optimization algorithm
@@ -579,6 +579,7 @@ def get_optimized_error_partition(
     mode_model_iter_n: int,
     clustering_dimensionality_reduce: int | None,
     clustering_information_content_regularization_scale: float,
+    clustering_mutual_information_content_regularization_scale: float,
     dt: float,
     size: int,
     seed: str,
@@ -605,6 +606,7 @@ def get_optimized_error_partition(
         dt=dt,
         batch_size=batch_size,
         information_content_regularization_scale=clustering_information_content_regularization_scale,
+        mutual_information_content_regularization_scale=clustering_mutual_information_content_regularization_scale,
         device=device,
         verbose=verbose,
     )
@@ -682,6 +684,7 @@ def get_partition(
     _random = random.Random(seed)
 
     # Optimize smooth partition
+    # TODO: use different weights for the two information content terms
     optimization_result = get_optimized_error_partition(
         trajectories=episodes,
         hidden_sizes=hidden_sizes,
@@ -692,6 +695,7 @@ def get_partition(
         mode_model_iter_n=mode_model_iter_n,
         clustering_dimensionality_reduce=clustering_dimensionality_reduce,
         clustering_information_content_regularization_scale=clustering_information_content_regularization_scale,
+        clustering_mutual_information_content_regularization_scale=clustering_information_content_regularization_scale,
         size=size,
         verbose=verbose,
         batch_size=batch_size,
