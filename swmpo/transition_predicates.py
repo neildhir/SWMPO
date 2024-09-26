@@ -31,6 +31,20 @@ def get_transition_predicates(
     state_indices = list(range(len(partition)))
     transition_predicate_matrix = defaultdict(dict)
     transition_histogram = [[0 for _ in state_indices] for _ in state_indices]
+
+    # SPEED: make source state existence look-up fast for
+    # predicate dataset construction. Otherwise checking if a
+    # "next state" is the "source state" of any transition is
+    # prohibitively slow.
+    source_states = [
+        set([
+            tuple(transition.source_state.tolist())
+            for transition in subset
+        ])
+        for subset in partition
+    ]
+    # /SPEED
+
     for i, j in product(state_indices, state_indices):
         # Partition the set of next states in node i into two sets:
         # - All the next states in node i that are a source state
@@ -42,13 +56,8 @@ def get_transition_predicates(
         positive = list()
         negative = list()
         for transition in partition[i]:
-            is_next_source_in_j = any(
-                torch.equal(
-                    transition.next_state,
-                    other_transition.source_state
-                )
-                for other_transition in partition[j]
-            )
+            next_state = tuple(transition.next_state.tolist())
+            is_next_source_in_j = next_state in source_states[j]
             vector = get_vector(transition.source_state, transition.action)
             if is_next_source_in_j:
                 positive.append(vector.detach().numpy())
