@@ -19,9 +19,9 @@ class Transition:
 
 
 def equals(
-        t1: Transition,
-        t2: Transition,
-        ) -> bool:
+    t1: Transition,
+    t2: Transition,
+) -> bool:
     if not torch.equal(t1.source_state, t2.source_state):
         return False
     if not torch.equal(t1.action, t2.action):
@@ -32,13 +32,13 @@ def equals(
 
 
 def get_vector(
-        source_state: torch.Tensor,
-        action: torch.Tensor,
-        ) -> torch.Tensor:
+    transition: Transition
+) -> torch.Tensor:
     """Return the transition as a single vector."""
     vector = torch.cat([
-        source_state,
-        action,
+        transition.source_state,
+        transition.action,
+        transition.next_state,
     ])
     return vector
 

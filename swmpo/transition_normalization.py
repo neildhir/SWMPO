@@ -14,7 +14,9 @@ class VectorStats:
 
 
 def get_vector_stats(vectors: list[list[float]]) -> VectorStats:
-    feature_vals: list[list[float]] = torch.tensor(vectors).transpose(0, 1).tolist()
+    feature_vals: list[list[float]] = torch.tensor(
+        vectors
+    ).transpose(0, 1).tolist()
     means = [
         statistics.mean(vals)
         for vals in feature_vals

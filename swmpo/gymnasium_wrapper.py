@@ -3,6 +3,7 @@ from collections import defaultdict
 from gymnasium import Wrapper
 from swmpo.state_machine import StateMachine
 from swmpo.state_machine import state_machine_model
+from swmpo.transition import Transition
 import numpy as np
 from gymnasium import spaces
 from gymnasium import Env
@@ -155,11 +156,13 @@ class DeepSynthWrapper(Wrapper):
             active_i=self.current_node,
             total_n=len(self.state_machine.local_models),
         )
+        info["active_mode"] = self.current_node
         return augmented_obs, info
 
     def step(self, action):
         # Step environment
         obs, reward, terminated, truncated, info = self.env.step(action)
+        info["active_mode"] = self.current_node
 
         # Step node machine
         _state = info["state"]

@@ -231,7 +231,11 @@ def _get_greedily_prunned_partition(
 
     # Greedily prune transitions until there are no more transitions
     # to prune.
+    i = 0
     while is_epsilon_prunnable(model_errors, labels, epsilon):
+        if i > 100:
+            break
+        i += 1
         new_labels = greedy_epsilon_prune(model_errors, labels, epsilon)
         perf_hit = get_performance_hit(model_errors, original_labels, new_labels)
         if perf_hit > epsilon:

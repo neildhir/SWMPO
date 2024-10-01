@@ -57,15 +57,21 @@ def state_machine_model(
         dt: float,
         ) -> tuple[torch.Tensor, int]:
     node_indices = list(range(len(state_machine.local_models)))
-    x = get_vector(state, action)
 
     # Predict next state
+    sa = torch.cat([state, action])
     f = state_machine.local_models[current_node]
     f.eval()
-    f = f.to(x)
-    next_state = state + f(x.unsqueeze(0))*dt
+    f = f.to(sa)
+    next_state = state + f(sa.unsqueeze(0)).squeeze()*dt
 
     # Test each transition predicate
+    transition = Transition(
+        source_state=state,
+        action=action,
+        next_state=next_state,
+    )
+    x = get_vector(transition)
     acceptable_next_states = list()
     for j in node_indices:
         predicate = state_machine.transition_predicates[current_node][j]

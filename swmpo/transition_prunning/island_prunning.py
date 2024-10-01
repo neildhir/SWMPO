@@ -130,7 +130,11 @@ def prune_short_transitions(
     """Prune short transitions of length less than `min_island_size`. Assumes a
     non-empty list of modes."""
     new_modes = prune_short_transitions_step(modes, min_island_size)
+    i = 0
     while tuple(new_modes) != tuple(modes):
+        if i > 100:
+            break
+        i += 1
         modes = new_modes
         new_modes = prune_short_transitions_step(new_modes, min_island_size)
     return new_modes

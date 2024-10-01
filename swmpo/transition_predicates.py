@@ -10,7 +10,6 @@ from swmpo.transition import get_vector
 from collections import defaultdict
 from itertools import product
 from sklearn.tree import DecisionTreeClassifier
-import torch
 import random
 from dataclasses import dataclass
 
@@ -58,7 +57,7 @@ def get_transition_predicates(
         for transition in partition[i]:
             next_state = tuple(transition.next_state.tolist())
             is_next_source_in_j = next_state in source_states[j]
-            vector = get_vector(transition.source_state, transition.action)
+            vector = get_vector(transition)
             if is_next_source_in_j:
                 positive.append(vector.detach().numpy())
             else:

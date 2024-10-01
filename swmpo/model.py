@@ -39,7 +39,7 @@ def get_relu_mlp(
             # Last layer has no activation so that the entire state space
             # is in the range
             layers.append(torch.nn.BatchNorm1d(num_features=out_size))
-            layers.append(torch.nn.Tanh())
+            layers.append(torch.nn.ReLU())
 
     model = torch.nn.Sequential(*layers)
     return model

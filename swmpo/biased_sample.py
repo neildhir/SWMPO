@@ -43,7 +43,7 @@ class BiasedModeReplayBuffer(ReplayBuffer):
 
         # Extract modes
         modes = [
-            info["ground_truth_mode"]
+            info["ground_truth_mode"] if "ground_truth_mode" in info.keys() else info["active_mode"]
             for info in infos
         ]
 
