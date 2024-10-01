@@ -9,6 +9,9 @@ from swmpo.transition import Transition
 from swmpo.transition import get_vector
 from collections import defaultdict
 from itertools import product
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import Pipeline
+from sklearn.neural_network import MLPClassifier
 from sklearn.tree import DecisionTreeClassifier
 import random
 from dataclasses import dataclass
@@ -16,7 +19,7 @@ from dataclasses import dataclass
 
 @dataclass
 class TransitionPredicates:
-    transition_predicates: list[list[DecisionTreeClassifier | None]]
+    transition_predicates: list[list[MLPClassifier | None]]
     transition_histogram: list[list[int]]
 
 
@@ -63,6 +66,13 @@ def get_transition_predicates(
             else:
                 negative.append(vector.detach().numpy())
 
+        # Make the dataset balanced
+        min_size = min(len(positive), len(negative))
+        _random.shuffle(positive)
+        _random.shuffle(negative)
+        positive = positive[:min_size]
+        negative = negative[:min_size]
+
         # Then, turn these two sets into classification problem.
         X = positive + negative
         Y = [1 for _ in positive] + [0 for _ in negative]
@@ -71,9 +81,16 @@ def get_transition_predicates(
         if len(X) == 0:
             transition_predicate = None
         else:
-            transition_predicate = DecisionTreeClassifier(
-                random_state=_random.getrandbits(32)
-            )
+            transition_predicate = Pipeline([
+                ("normalizer", StandardScaler()),
+                ("classifier", MLPClassifier(
+                    random_state=_random.getrandbits(32),
+                    hidden_layer_sizes=(32, 32, 32),
+                )),
+                #("classifier", DecisionTreeClassifier(
+                #    random_state=_random.getrandbits(32),
+                #)),
+            ])
             transition_predicate.fit(X, Y)
 
         # Store the transition predicate

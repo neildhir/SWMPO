@@ -177,14 +177,14 @@ def serialize_state_machine(
             transition_predicate_path = transition_predicates_dir/f"{i}-{j}.joblib"
             dump(transition_predicate, transition_predicate_path)
 
-            # Also save a diagram for visualization
-            if transition_predicate is not None:
-                transition_predicate_plot_path = transition_predicates_dir/f"{i}-{j}.svg"
-                fig = Figure()
-                _ = FigureCanvas(fig)
-                ax = fig.add_subplot()
-                sklearn.tree.plot_tree(transition_predicate, ax=ax)
-                fig.savefig(transition_predicate_plot_path)
+            ## Also save a diagram for visualization
+            #if transition_predicate is not None:
+            #    transition_predicate_plot_path = transition_predicates_dir/f"{i}-{j}.svg"
+            #    fig = Figure()
+            #    _ = FigureCanvas(fig)
+            #    ax = fig.add_subplot()
+            #    sklearn.tree.plot_tree(transition_predicate, ax=ax)
+            #    fig.savefig(transition_predicate_plot_path)
 
         # Serialize transition histogram
         transition_histogram_path = output_dir/TRANSITION_HISTOGRAM_PATH
