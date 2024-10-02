@@ -24,9 +24,10 @@ class TransitionPredicates:
 
 
 def get_transition_predicates(
-        partition: list[list[Transition]],
-        seed: str,
-        ) -> TransitionPredicates:
+    partition: list[list[Transition]],
+    predicate_hyperparameters: dict,
+    seed: str,
+) -> TransitionPredicates:
     """Returns the adjacency matrix containing the
     predicates and histogram of transitions between states."""
     _random = random.Random(seed)
@@ -81,11 +82,12 @@ def get_transition_predicates(
         if len(X) == 0:
             transition_predicate = None
         else:
+            print(predicate_hyperparameters)
             transition_predicate = Pipeline([
                 ("normalizer", StandardScaler()),
                 ("classifier", MLPClassifier(
                     random_state=_random.getrandbits(32),
-                    hidden_layer_sizes=(32, 32, 32),
+                    **predicate_hyperparameters,
                 )),
                 #("classifier", DecisionTreeClassifier(
                 #    random_state=_random.getrandbits(32),

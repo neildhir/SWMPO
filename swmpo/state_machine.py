@@ -9,7 +9,6 @@ from swmpo.transition_predicates import get_transition_predicates
 from swmpo.partition import StatePartitionItem
 from swmpo.model import get_input_output_size, get_raw_error, get_relu_mlp
 import torch
-import sklearn.tree
 from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 from matplotlib.figure import Figure
 from joblib import dump
@@ -93,11 +92,11 @@ def state_machine_model(
 
 
 def get_visited_states(
-        state_machine: StateMachine,
-        initial_state: int,
-        episode: list[Transition],
-        dt: float,
-        ) -> list[int]:
+    state_machine: StateMachine,
+    initial_state: int,
+    episode: list[Transition],
+    dt: float,
+) -> list[int]:
     """Return the sequence of states that the state machine traversed when
     processing the list of state-action tuples.
 
@@ -105,6 +104,10 @@ def get_visited_states(
     """
     current_node = initial_state
     visited_nodes = [current_node]
+
+    consecutive_visits = 0  # Track consecutive visits for the current state
+    min_consecutive_visits_for_transition = 10
+
     for transition in episode:
         _, next_node = state_machine_model(
             state_machine=state_machine,
@@ -113,6 +116,14 @@ def get_visited_states(
             current_node=current_node,
             dt=dt,
         )
+
+        # Only transition if we have visited the current state at least
+        # 10 times consecutively
+        if consecutive_visits >= min_consecutive_visits_for_transition:
+            current_node = next_node
+            consecutive_visits = 1  # Reset count for the new state
+        else:
+            consecutive_visits += 1
 
         # Transition
         current_node = next_node
@@ -289,9 +300,10 @@ def deserialize_state_machine(
 
 
 def get_partition_induced_state_machine(
-        partition: list[StatePartitionItem],
-        seed: str,
-        ) -> StateMachine:
+    partition: list[StatePartitionItem],
+    predicate_hyperparameters: dict,
+    seed: str,
+) -> StateMachine:
     _random = random.Random(seed)
 
     # Characterize the transition predicates between the sets of the partition.
@@ -301,6 +313,7 @@ def get_partition_induced_state_machine(
     ]
     transition_predicates = get_transition_predicates(
         partition=subsets,
+        predicate_hyperparameters=predicate_hyperparameters,
         seed=str(_random.random()),
     )
 

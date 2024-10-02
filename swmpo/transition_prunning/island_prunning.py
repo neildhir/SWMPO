@@ -132,7 +132,7 @@ def prune_short_transitions(
     new_modes = prune_short_transitions_step(modes, min_island_size)
     i = 0
     while tuple(new_modes) != tuple(modes):
-        if i > 100:
+        if i > 10000:
             break
         i += 1
         modes = new_modes

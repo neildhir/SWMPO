@@ -1,8 +1,5 @@
 """Partition of a dataset of state transitions guided by synthesis of
 local neural models."""
-import os
-os.environ['OPENBLAS_NUM_THREADS'] = '1'
-os.environ['OMP_NUM_THREADS'] = '1'
 from dataclasses import dataclass
 from swmpo.transition import Transition
 from swmpo.transition import get_vector
