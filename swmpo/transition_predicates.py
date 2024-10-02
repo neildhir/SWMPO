@@ -68,11 +68,11 @@ def get_transition_predicates(
                 negative.append(vector.detach().numpy())
 
         # Make the dataset balanced
-        min_size = min(len(positive), len(negative))
-        _random.shuffle(positive)
-        _random.shuffle(negative)
-        positive = positive[:min_size]
-        negative = negative[:min_size]
+        #min_size = min(len(positive), len(negative))
+        #_random.shuffle(positive)
+        #_random.shuffle(negative)
+        #positive = positive[:min_size]
+        #negative = negative[:min_size]
 
         # Then, turn these two sets into classification problem.
         X = positive + negative
@@ -82,7 +82,6 @@ def get_transition_predicates(
         if len(X) == 0:
             transition_predicate = None
         else:
-            print(predicate_hyperparameters)
             transition_predicate = Pipeline([
                 ("normalizer", StandardScaler()),
                 ("classifier", MLPClassifier(

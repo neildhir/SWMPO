@@ -26,6 +26,7 @@ LOCAL_MODELS_ARCHITECTURE = "local_models_structure.json"
 LOCAL_MODELS_DIR = "local_models"
 TRANSITION_PREDICATES_DIR = "transition_predicates"
 TRANSITION_HISTOGRAM_PATH = "transition_histogram.json"
+NUM_CONSECUTIVE = 0
 
 
 @dataclass
@@ -50,25 +51,19 @@ class StateMachineOptimizationResult:
 
 def state_machine_model(
         state_machine: StateMachine,
+        prev_state: torch.Tensor,
+        prev_action: torch.Tensor,
         state: torch.Tensor,
-        action: torch.Tensor,
         current_node: int,
         dt: float,
         ) -> tuple[torch.Tensor, int]:
     node_indices = list(range(len(state_machine.local_models)))
 
-    # Predict next state
-    sa = torch.cat([state, action])
-    f = state_machine.local_models[current_node]
-    f.eval()
-    f = f.to(sa)
-    next_state = state + f(sa.unsqueeze(0)).squeeze()*dt
-
     # Test each transition predicate
     transition = Transition(
-        source_state=state,
-        action=action,
-        next_state=next_state,
+        source_state=prev_state,
+        action=prev_action,
+        next_state=state,
     )
     x = get_vector(transition)
     acceptable_next_states = list()
@@ -88,6 +83,8 @@ def state_machine_model(
     else:
         next_node = acceptable_next_states[0]
 
+    # TODO: Predict next state
+    next_state = state
     return (next_state, next_node)
 
 
@@ -106,28 +103,31 @@ def get_visited_states(
     visited_nodes = [current_node]
 
     consecutive_visits = 0  # Track consecutive visits for the current state
-    min_consecutive_visits_for_transition = 10
 
     for transition in episode:
         _, next_node = state_machine_model(
             state_machine=state_machine,
-            state=transition.source_state,
-            action=transition.action,
+            prev_state=transition.source_state,
+            state=transition.next_state,
+            prev_action=transition.action,
             current_node=current_node,
             dt=dt,
         )
 
         # Only transition if we have visited the current state at least
         # 10 times consecutively
-        if consecutive_visits >= min_consecutive_visits_for_transition:
-            current_node = next_node
-            consecutive_visits = 1  # Reset count for the new state
+        if next_node != current_node:
+            if consecutive_visits >= NUM_CONSECUTIVE:
+                print(f"Transitioned from state {current_node} to {next_node} after {consecutive_visits} visits.")
+                current_node = next_node
+                consecutive_visits = 1  # Reset count for the new state
+            else:
+                consecutive_visits += 1
         else:
             consecutive_visits += 1
 
-        # Transition
-        current_node = next_node
-        visited_nodes.append(next_node)
+        visited_nodes.append(current_node)
+
     return visited_nodes
 
 
@@ -355,8 +355,9 @@ def get_state_machine_errors(
     for transition in episode:
         predicted_next_state, next_node = state_machine_model(
             state_machine=state_machine,
-            state=transition.source_state,
-            action=transition.action,
+            state=transition.next_state,
+            prev_state=transition.source_state,
+            prev_action=transition.action,
             current_node=current_node,
             dt=dt,
         )

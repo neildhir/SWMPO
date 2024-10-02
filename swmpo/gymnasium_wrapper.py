@@ -91,6 +91,17 @@ def get_total_reward(
     return total_reward
 
 
+def cast_state(state):
+    if not isinstance(state, torch.Tensor):
+        if isinstance(state, np.ndarray):
+            state = torch.from_numpy(state)
+        else:
+            state = torch.tensor(state)
+    else:
+        state = state
+    return state
+
+
 class DeepSynthWrapper(Wrapper):
     """Augment an environment with information from a state machine.
 
@@ -157,26 +168,22 @@ class DeepSynthWrapper(Wrapper):
             total_n=len(self.state_machine.local_models),
         )
         info["active_mode"] = self.current_node
+        self.state = info["state"]
         return augmented_obs, info
 
     def step(self, action):
         # Step environment
+        prev_state = self.state
         obs, reward, terminated, truncated, info = self.env.step(action)
         info["active_mode"] = self.current_node
 
         # Step node machine
-        _state = info["state"]
-        if not isinstance(_state, torch.Tensor):
-            if isinstance(_state, np.ndarray):
-                state = torch.from_numpy(_state)
-            else:
-                state = torch.tensor(_state)
-        else:
-            state = _state
+        new_state = info["state"]
         _, new_node = state_machine_model(
             state_machine=self.state_machine,
-            state=state,
-            action=torch.from_numpy(action),
+            state=cast_state(new_state),
+            prev_action=torch.from_numpy(action),
+            prev_state=cast_state(prev_state),
             current_node=self.current_node,
             dt=self.dt,
         )
@@ -209,5 +216,7 @@ class DeepSynthWrapper(Wrapper):
         # Update state machine and visited nodes
         self.visited_nodes = self.visited_nodes | {new_node}
         self.current_node = new_node
+
+        self.state = new_state
 
         return augmented_obs, total_reward, terminated, truncated, info
