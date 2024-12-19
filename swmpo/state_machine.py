@@ -2,7 +2,10 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from itertools import product
-from sklearn.tree import DecisionTreeClassifier
+from swmpo.predicates import Predicate
+from swmpo.predicates import predicate_to_str
+from swmpo.predicates import str_to_predicate
+from swmpo.predicates import get_robustness_value
 from swmpo.transition import get_vector
 from swmpo.transition import Transition
 from swmpo.transition_predicates import get_transition_predicates
@@ -11,8 +14,6 @@ from swmpo.model import get_input_output_size, get_raw_error, get_relu_mlp
 import torch
 from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 from matplotlib.figure import Figure
-from joblib import dump
-from joblib import load
 from pathlib import Path
 import random
 import json
@@ -36,7 +37,7 @@ class StateMachine:
       taken in the training data. Only for logging purposes.
     """
     local_models: list[torch.nn.Module]
-    transition_predicates: list[list[DecisionTreeClassifier | None]]
+    transition_predicates: list[list[Predicate | None]]
     transition_histogram: list[list[int]]
     local_models_hidden_sizes: list[int]
     local_models_input_size: int
@@ -70,8 +71,12 @@ def state_machine_model(
     for j in node_indices:
         predicate = state_machine.transition_predicates[current_node][j]
         if predicate is not None:
-            x_numpy = x.detach().reshape(1, -1).numpy()
-            robustness_value = predicate.predict(x_numpy)
+            x_list = x.detach().reshape(1, -1).numpy().tolist()
+            # robustness_value = predicate.predict(x_numpy)
+            robustness_value = get_robustness_value(
+                predicate,
+                x_list,
+            )
         else:
             robustness_value = 0.0
         if robustness_value > 0.0:
@@ -184,9 +189,18 @@ def serialize_state_machine(
         state_indices = list(range(len(state_machine.local_models)))
         for i, j in product(state_indices, state_indices):
             # Serialize actual predicate
-            transition_predicate = state_machine.transition_predicates[i][j]
-            transition_predicate_path = transition_predicates_dir/f"{i}-{j}.joblib"
-            dump(transition_predicate, transition_predicate_path)
+            # ### If it's sklearn
+            #transition_predicate = state_machine.transition_predicates[i][j]
+            #transition_predicate_path = transition_predicates_dir/f"{i}-{j}.joblib"
+            #dump(transition_predicate, transition_predicate_path)
+
+            # ### If it's a swmpo predicate
+            # TODO: handle case where predicate is None
+            predicate = state_machine.transition_predicates[i][j]
+            transition_predicate_path = transition_predicates_dir/f"{i}-{j}.json"
+            json_str = predicate_to_str(predicate)
+            with open(transition_predicate_path, "wt") as fp:
+                fp.write(json_str)
 
             ## Also save a diagram for visualization
             #if transition_predicate is not None:
@@ -268,9 +282,14 @@ def deserialize_state_machine(
         transition_predicates_dir = output_dir/TRANSITION_PREDICATES_DIR
         transition_predicates = defaultdict(dict)
         for i, j in product(state_indices, state_indices):
-            transition_predicate_path = transition_predicates_dir/f"{i}-{j}.joblib"
+            # TODO: put a JSON index file with the (i, j) -> pathmapping
+            #transition_predicate_path = transition_predicates_dir/f"{i}-{j}.joblib"
+            transition_predicate_path = transition_predicates_dir/f"{i}-{j}.json"
             if transition_predicate_path.exists():
-                predicate = load(transition_predicate_path)
+                #predicate = load(transition_predicate_path)
+                with open(transition_predicate_path, "rt") as fp:
+                    predicate_str = fp.read()
+                predicate = str_to_predicate(predicate_str)
                 transition_predicates[i][j] = predicate
             else:
                 transition_predicates[i][j] = None

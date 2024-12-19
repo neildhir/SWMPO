@@ -13,13 +13,15 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import Pipeline
 from sklearn.neural_network import MLPClassifier
 from sklearn.tree import DecisionTreeClassifier
+from swmpo.tree_to_predicate import tree_to_predicate
+from swmpo.tree_to_predicate import Predicate
 import random
 from dataclasses import dataclass
 
 
 @dataclass
 class TransitionPredicates:
-    transition_predicates: list[list[MLPClassifier | None]]
+    transition_predicates: list[list[Predicate]]
     transition_histogram: list[list[int]]
 
 
@@ -80,19 +82,24 @@ def get_transition_predicates(
 
         # Synthesize a transition predicate
         if len(X) == 0:
-            transition_predicate = None
+            transition_predicate = False
         else:
-            transition_predicate = Pipeline([
-                ("normalizer", StandardScaler()),
-                ("classifier", MLPClassifier(
-                    random_state=_random.getrandbits(32),
-                    **predicate_hyperparameters,
-                )),
-                #("classifier", DecisionTreeClassifier(
-                #    random_state=_random.getrandbits(32),
-                #)),
-            ])
-            transition_predicate.fit(X, Y)
+            #transition_predicate = Pipeline([
+            #    #("normalizer", StandardScaler()),
+            #    #("classifier", MLPClassifier(
+            #    #    random_state=_random.getrandbits(32),
+            #    #    **predicate_hyperparameters,
+            #    #)),
+            #    ("classifier", DecisionTreeClassifier(
+            #        random_state=_random.getrandbits(32),
+            #    )),
+            #])
+            tree = DecisionTreeClassifier(
+                random_state=_random.getrandbits(32),
+            )
+            tree.fit(X, Y)
+
+            transition_predicate = tree_to_predicate(tree)
 
         # Store the transition predicate
         transition_predicate_matrix[i][j] = transition_predicate
