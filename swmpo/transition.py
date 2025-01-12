@@ -63,13 +63,18 @@ def deserialize(zip_path: Path) -> Transition:
     with tempfile.TemporaryDirectory() as tmpdirname:
         output_dir = Path(tmpdirname)
 
-        # Load local models hidden sizes
         with zipfile.ZipFile(zip_path, "r") as zip_ref:
             zip_ref.extractall(output_dir)
 
-        source_state = torch.load(output_dir/SOURCE_STATE_PATH, weights_only=True)
-        action = torch.load(output_dir/ACTION_PATH, weights_only=True)
-        next_state = torch.load(output_dir/NEXT_STATE_PATH, weights_only=True)
+        source_state = torch.load(
+            output_dir/SOURCE_STATE_PATH, weights_only=True
+        )
+        action = torch.load(
+            output_dir/ACTION_PATH, weights_only=True,
+        )
+        next_state = torch.load(
+            output_dir/NEXT_STATE_PATH, weights_only=True,
+        )
 
     return Transition(
         source_state=source_state,

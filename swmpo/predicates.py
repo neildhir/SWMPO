@@ -100,7 +100,6 @@ def type_check_predicate(obj: Any) -> bool:
     return True
 
 
-
 def str_to_predicate(predicate: str) -> Predicate:
     """Deserialize predicate from a string."""
     obj = jsonpickle.decode(

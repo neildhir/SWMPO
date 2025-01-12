@@ -10,7 +10,10 @@ from swmpo.transition import get_vector
 from swmpo.transition import Transition
 from swmpo.transition_predicates import get_transition_predicates
 from swmpo.partition import StatePartitionItem
-from swmpo.model import get_input_output_size, get_raw_error, get_relu_mlp
+from swmpo.model import get_input_output_size, get_raw_error
+from swmpo.model import serialize_model
+from swmpo.model import deserialize_model
+from swmpo.model import get_prediction
 import torch
 from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -37,7 +40,7 @@ class StateMachine:
       taken in the training data. Only for logging purposes.
     """
     local_models: list[torch.nn.Module]
-    transition_predicates: list[list[Predicate | None]]
+    transition_predicates: list[list[Predicate]]
     transition_histogram: list[list[int]]
     local_models_hidden_sizes: list[int]
     local_models_input_size: int
@@ -67,18 +70,17 @@ def state_machine_model(
         next_state=state,
     )
     x = get_vector(transition)
-    acceptable_next_states = list()
+    acceptable_next_states = list[int]()
     for j in node_indices:
         predicate = state_machine.transition_predicates[current_node][j]
-        if predicate is not None:
-            x_list = x.detach().reshape(1, -1).numpy().tolist()
-            # robustness_value = predicate.predict(x_numpy)
-            robustness_value = get_robustness_value(
-                predicate,
-                x_list,
-            )
-        else:
-            robustness_value = 0.0
+
+        x_list = list[float](x.detach().reshape(1, -1).numpy().tolist())
+        # robustness_value = predicate.predict(x_numpy)
+        robustness_value = get_robustness_value(
+            predicate,
+            x_list,
+        )
+
         if robustness_value > 0.0:
             acceptable_next_states.append(j)
 
@@ -88,8 +90,12 @@ def state_machine_model(
     else:
         next_node = acceptable_next_states[0]
 
-    # TODO: Predict next state
-    next_state = state
+    # Predict next state
+    next_state = get_prediction(
+        source_state=prev_state,
+        action=prev_action,
+        model=state_machine.local_models[current_node],
+    )
     return (next_state, next_node)
 
 
@@ -123,7 +129,7 @@ def get_visited_states(
         # 10 times consecutively
         if next_node != current_node:
             if consecutive_visits >= NUM_CONSECUTIVE:
-                print(f"Transitioned from state {current_node} to {next_node} after {consecutive_visits} visits.")
+                # print(f"Transitioned from state {current_node} to {next_node} after {consecutive_visits} visits.")
                 current_node = next_node
                 consecutive_visits = 1  # Reset count for the new state
             else:
@@ -144,7 +150,7 @@ def get_local_model_errors(
     """Return the list of errors of each state for each transition in the
     episode. The returned value is a list of `len(state_machine.local_models)`
     lists of size `len(episode)`."""
-    episode_errors = list()
+    episode_errors = list[list[float]]()
     for transition in episode:
         # Evaluate each model in the current transition
         transition_errors = [
@@ -170,17 +176,23 @@ def serialize_state_machine(
         local_models_dir = output_dir/LOCAL_MODELS_DIR
         local_models_dir.mkdir()
         for i, model in enumerate(state_machine.local_models):
-            model_path = local_models_dir/f"{i}.pt"
-            torch.save(model.state_dict(), model_path)
+            model_path = local_models_dir/f"{i}.zip"
+            serialize_model(
+                model,
+                input_size=state_machine.local_models_input_size,
+                output_size=state_machine.local_models_output_size,
+                hidden_sizes=state_machine.local_models_hidden_sizes,
+                output_zip_path=model_path,
+            )
 
         # Serialize local models architecture
         architecture_path = output_dir/LOCAL_MODELS_ARCHITECTURE
+        architecture = dict(
+            local_models_input_size=state_machine.local_models_input_size,
+            local_models_output_size=state_machine.local_models_output_size,
+            local_models_hidden_sizes=state_machine.local_models_hidden_sizes,
+        )
         with open(architecture_path, "wt") as fp:
-            architecture = dict(
-                local_models_input_size=state_machine.local_models_input_size,
-                local_models_output_size=state_machine.local_models_output_size,
-                local_models_hidden_sizes=state_machine.local_models_hidden_sizes,
-            )
             json.dump(architecture, fp)
 
         # Serialize transition predicates
@@ -190,19 +202,20 @@ def serialize_state_machine(
         for i, j in product(state_indices, state_indices):
             # Serialize actual predicate
             # ### If it's sklearn
-            #transition_predicate = state_machine.transition_predicates[i][j]
-            #transition_predicate_path = transition_predicates_dir/f"{i}-{j}.joblib"
-            #dump(transition_predicate, transition_predicate_path)
+            # transition_predicate = state_machine.transition_predicates[i][j]
+            # transition_predicate_path = transition_predicates_dir/f"{i}-{j}.joblib"
+            # dump(transition_predicate, transition_predicate_path)
 
             # ### If it's a swmpo predicate
             # TODO: handle case where predicate is None
             predicate = state_machine.transition_predicates[i][j]
-            transition_predicate_path = transition_predicates_dir/f"{i}-{j}.json"
+            file_id = f"{i}-{j}.json"
+            transition_predicate_path = transition_predicates_dir/file_id
             json_str = predicate_to_str(predicate)
             with open(transition_predicate_path, "wt") as fp:
-                fp.write(json_str)
+                _ = fp.write(json_str)
 
-            ## Also save a diagram for visualization
+            # Also save a diagram for visualization
             #if transition_predicate is not None:
             #    transition_predicate_plot_path = transition_predicates_dir/f"{i}-{j}.svg"
             #    fig = Figure()
@@ -222,22 +235,26 @@ def serialize_state_machine(
         _ = FigureCanvas(fig)
         ax = fig.add_subplot()
         M = state_machine.transition_histogram
-        ax.imshow(M)
+        _ = ax.imshow(M)
         for i in range(len(M)):
             for j in range(len(M[i])):
-                ax.text(
+                _ = ax.text(
                     j,
                     i,
                     str(state_machine.transition_histogram[i][j]),
                     ha="center", va="center", color="w",
                 )
         ticks = list(range(len(M)))
-        ax.set_xticks(ticks, labels=[str(t) for t in ticks])
-        ax.set_yticks(ticks, labels=[str(t) for t in ticks])
-        ax.set_title("Transition histogram")
+        _ = ax.set_xticks(ticks, labels=[str(t) for t in ticks])
+        _ = ax.set_yticks(ticks, labels=[str(t) for t in ticks])
+        _ = ax.set_title("Transition histogram")
         fig.savefig(transition_histogram_plot_path)
 
-        shutil.make_archive(str(output_zip_path.with_suffix("")), 'zip', output_dir)
+        _ = shutil.make_archive(
+            str(output_zip_path.with_suffix("")),
+            'zip',
+            output_dir
+        )
 
 
 def deserialize_state_machine(
@@ -248,51 +265,48 @@ def deserialize_state_machine(
     with tempfile.TemporaryDirectory() as tmpdirname:
         output_dir = Path(tmpdirname)
 
-        # Load local models hidden sizes
         with zipfile.ZipFile(zip_path, "r") as zip_ref:
             zip_ref.extractall(output_dir)
 
-        with open(output_dir/LOCAL_MODELS_ARCHITECTURE, "rt") as fp:
+        architecture_path = output_dir/LOCAL_MODELS_ARCHITECTURE
+        with open(architecture_path, "rt") as fp:
             architecture = json.load(fp)
-            local_models_hidden_sizes = architecture["local_models_hidden_sizes"]
-            input_size = architecture["local_models_input_size"]
-            output_size = architecture["local_models_output_size"]
+            local_models_hidden_sizes = list[int](
+                architecture["local_models_hidden_sizes"]
+            )
+            input_size = int(architecture["local_models_input_size"])
+            output_size = int(architecture["local_models_output_size"])
 
         # Load local models
-        local_model_paths = (output_dir/LOCAL_MODELS_DIR).glob("*.pt")
+        local_model_paths = (output_dir/LOCAL_MODELS_DIR).glob("*.zip")
         sorted_local_model_paths = sorted(
             local_model_paths,
             key=lambda path: int(path.stem),
         )
-        local_models = list()
+        local_models = list[torch.nn.Module]()
         for local_model_path in sorted_local_model_paths:
-            local_model = get_relu_mlp(
-                input_size=input_size,
-                hidden_sizes=local_models_hidden_sizes,
-                output_size=output_size,
-                seed="",  # Doesn't matter: we will overwrite the weights
-            )
-            state_dict = torch.load(local_model_path, weights_only=True)
-            local_model.load_state_dict(state_dict)
+            local_model = deserialize_model(local_model_path)
             local_model = local_model.eval()
             local_models.append(local_model)
 
         # Load transition predicates
         state_indices = list(range(len(local_models)))
         transition_predicates_dir = output_dir/TRANSITION_PREDICATES_DIR
-        transition_predicates = defaultdict(dict)
+        transition_predicates = defaultdict[int, dict[int, Predicate]](dict)
         for i, j in product(state_indices, state_indices):
             # TODO: put a JSON index file with the (i, j) -> pathmapping
             #transition_predicate_path = transition_predicates_dir/f"{i}-{j}.joblib"
-            transition_predicate_path = transition_predicates_dir/f"{i}-{j}.json"
-            if transition_predicate_path.exists():
-                #predicate = load(transition_predicate_path)
-                with open(transition_predicate_path, "rt") as fp:
-                    predicate_str = fp.read()
-                predicate = str_to_predicate(predicate_str)
-                transition_predicates[i][j] = predicate
-            else:
-                transition_predicates[i][j] = None
+            file_id = f"{i}-{j}.json"
+            transition_predicate_path = transition_predicates_dir/file_id
+
+            error_message = f"'{transition_predicate_path}' not found!"
+            assert transition_predicate_path.exists(), error_message
+
+            #predicate = load(transition_predicate_path)
+            with open(transition_predicate_path, "rt") as fp:
+                predicate_str = fp.read()
+            predicate = str_to_predicate(predicate_str)
+            transition_predicates[i][j] = predicate
 
         transition_predicates = [
             [
@@ -305,7 +319,7 @@ def deserialize_state_machine(
         # Load transition histogram
         transition_histogram_path = output_dir/TRANSITION_HISTOGRAM_PATH
         with open(transition_histogram_path, "rt") as fp:
-            transition_histogram = json.load(fp)
+            transition_histogram = list[list[int]](json.load(fp))
 
     state_machine = StateMachine(
         local_models=local_models,
@@ -348,7 +362,8 @@ def get_partition_induced_state_machine(
     ]
     input_size, output_size = get_input_output_size(all_transitions[0])
     all_hidden_sizes = [tuple(item.hidden_sizes) for item in partition]
-    assert len(set(all_hidden_sizes)) == 1, "Local models have different hidden sizes!"
+    error_message = "Local models have different hidden sizes!"
+    assert len(set(all_hidden_sizes)) == 1, error_message
     assert partition
     hidden_sizes = partition[0].hidden_sizes
     state_machine = StateMachine(
@@ -370,7 +385,7 @@ def get_state_machine_errors(
         ) -> list[float]:
     """Return the errors of each state of the state machine."""
     current_node = initial_state
-    errors = list()
+    errors = list[float]()
     for transition in episode:
         predicted_next_state, next_node = state_machine_model(
             state_machine=state_machine,
@@ -382,7 +397,9 @@ def get_state_machine_errors(
         )
 
         # Log error
-        error = (predicted_next_state - transition.next_state).norm().item()
+        error = float(
+            (predicted_next_state - transition.next_state).norm().item()
+        )
         errors.append(error)
 
         # Transition

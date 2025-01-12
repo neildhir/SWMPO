@@ -3,7 +3,11 @@ local neural models."""
 from dataclasses import dataclass
 from swmpo.transition import Transition
 from swmpo.transition import get_vector
+from swmpo.transition import serialize
+from swmpo.transition import deserialize
 from swmpo.model import get_input_output_size
+from swmpo.model import serialize_model
+from swmpo.model import deserialize_model
 from swmpo.transition_normalization import VectorStats
 from swmpo.transition_normalization import get_vector_stats
 from swmpo.transition_normalization import get_normalized_vector
@@ -16,7 +20,12 @@ import sklearn.cluster
 import random
 import torch
 from torch.distributions.multivariate_normal import MultivariateNormal
+import tempfile
+from pathlib import Path
+import shutil
 import umap
+import json
+import zipfile
 
 # Avoid pytorch from doing threading. This is so that the script doesn't
 # take over the computer's resources. You can remove these lines if not running
@@ -31,6 +40,16 @@ class StatePartitionItem:
     subset: list[Transition]
     hidden_sizes: list[int]
 
+    @property
+    def local_model_input_size(self) -> int:
+        input_size, _ = get_input_output_size(self.subset[0])
+        return input_size
+
+    @property
+    def local_model_output_size(self) -> int:
+        _, output_size = get_input_output_size(self.subset[0])
+        return output_size
+
     @cached_property
     def transition_vectors_as_set_of_tuples(self) -> set[tuple[float, ...]]:
         vectors = set[tuple[float, ...]]()
@@ -38,6 +57,147 @@ class StatePartitionItem:
             x = get_vector(transition)
             vectors.add(tuple(x.tolist()))
         return vectors
+
+
+def serialize_partition_item(
+    partition_item: StatePartitionItem,
+    output_zip_path: Path,
+):
+    """Serialize a partition item to a ZIP file."""
+    assert output_zip_path.suffix == ".zip"
+
+    with tempfile.TemporaryDirectory() as tmpdirname:
+        output_dir = Path(tmpdirname)
+
+        # Serialize local model
+        model_path = output_dir/"model.zip"
+        serialize_model(
+            model=partition_item.local_model,
+            input_size=partition_item.local_model_input_size,
+            output_size=partition_item.local_model_output_size,
+            hidden_sizes=partition_item.hidden_sizes,
+            output_zip_path=model_path,
+        )
+
+        # Serialize subset of transitions
+        subset_dir = output_dir/"transition_subset"
+        subset_dir.mkdir()
+        transition_directory = list[str]()
+        for i, transition in enumerate(partition_item.subset):
+            transition_zip = f"transition_{i}.zip"
+            serialize(transition, subset_dir/transition_zip)
+            transition_directory.append(str(transition_zip))
+
+        # Serialize directory
+        transition_directory_json_path = output_dir/"transition_directory.json"
+        with open(transition_directory_json_path, "wt") as fp:
+            json.dump(transition_directory, fp, indent=2)
+
+        # Serialize hidden sizes
+        hidden_sizes_json_path = output_dir/"hidden_sizes.json"
+        with open(hidden_sizes_json_path, "wt") as fp:
+            json.dump(partition_item.hidden_sizes, fp, indent=2)
+
+        # ZIP directory
+        _ = shutil.make_archive(
+            str(output_zip_path.with_suffix("")),
+            'zip',
+            output_dir
+        )
+
+
+def deserialize_partition_item(
+    zip_path: Path,
+) -> StatePartitionItem:
+    """Deserialize a partition item from a ZIP file."""
+    with tempfile.TemporaryDirectory() as tmpdirname:
+        output_dir = Path(tmpdirname)
+
+        with zipfile.ZipFile(zip_path, "r") as zip_ref:
+            zip_ref.extractall(output_dir)
+
+        # Load model
+        model_path = output_dir/"model.zip"
+        local_model = deserialize_model(model_path)
+
+        # Load transition directory
+        transition_directory_json_path = output_dir/"transition_directory.json"
+        with open(transition_directory_json_path, "rt") as fp:
+            transition_directory = list[str](json.load(fp))
+
+        # Load transitions
+        subset = list[Transition]()
+        for transition_path in transition_directory:
+            zip_path = output_dir/"transition_subset"/transition_path
+            transition = deserialize(zip_path)
+            subset.append(transition)
+
+        # Load hidden sizes
+        hidden_sizes_json_path = output_dir/"hidden_sizes.json"
+        with open(hidden_sizes_json_path, "rt") as fp:
+            hidden_sizes = list[int](json.load(fp))
+
+    item = StatePartitionItem(
+        local_model=local_model,
+        subset=subset,
+        hidden_sizes=hidden_sizes,
+    )
+    return item
+
+
+def serialize_partition(
+    partition: list[StatePartitionItem],
+    output_zip_path: Path,
+):
+    assert output_zip_path.suffix == ".zip"
+
+    with tempfile.TemporaryDirectory() as tmpdirname:
+        output_dir = Path(tmpdirname)
+
+        # Serialize each item
+        item_directory = list[str]()
+        for i, item in enumerate(partition):
+            item_path = f"item_{i}.zip"
+            serialize_partition_item(
+                partition_item=item,
+                output_zip_path=output_dir/item_path,
+            )
+            item_directory.append(item_path)
+
+        # Serialize directory
+        item_directory_json_path = output_dir/"item_directory.json"
+        with open(item_directory_json_path, "wt") as fp:
+            json.dump(item_directory, fp, indent=2)
+
+        # ZIP directory
+        _ = shutil.make_archive(
+            str(output_zip_path.with_suffix("")),
+            'zip',
+            output_dir
+        )
+
+
+def deserialize_partition(zip_path: Path) -> list[StatePartitionItem]:
+    items = list[StatePartitionItem]()
+
+    with tempfile.TemporaryDirectory() as tmpdirname:
+        output_dir = Path(tmpdirname)
+
+        with zipfile.ZipFile(zip_path, "r") as zip_ref:
+            zip_ref.extractall(output_dir)
+
+        # Load directory
+        item_directory_json_path = output_dir/"item_directory.json"
+        with open(item_directory_json_path, "rt") as fp:
+            item_paths = list[str](json.load(fp))
+
+        # Load each partition item
+        for item_path in item_paths:
+            zip_path = output_dir/item_path
+            item = deserialize_partition_item(zip_path)
+            items.append(item)
+
+    return items
 
 
 class PartitionSortingError(Exception):
@@ -101,7 +261,7 @@ def get_partition_modes(
     partition: list[StatePartitionItem],
 ) -> list[int]:
     """Return the list of indices of each transition in the trajectory."""
-    modes = list()
+    modes = list[int]()
     for transition in trajectory:
         index = None
         for i, item in enumerate(partition):
@@ -233,7 +393,7 @@ def get_mode_vector(
     )
     sast = torch.cat([st, at, stp1]).to(device)
     encoded_vector = mode_world_model.encoder(sast.unsqueeze(0)).squeeze()
-    return encoded_vector.detach().cpu().numpy().tolist()
+    return list[float](encoded_vector.detach().cpu().numpy().tolist())
 
 
 def get_clusters(
@@ -242,13 +402,16 @@ def get_clusters(
     cluster_n: int,
     min_island_size: int,
     dimensionality_reduce: int | None,
+    seed: str,
     device: str,
 ) -> list[set[tuple[int, int]]]:
     """Partition the given dataset of transitions into disjoint subsets.
     The returned sets contain the indices of the transitions in the set."""
+    _random = random.Random(seed)
+
     # Bookkeeping
     vector_indices = list[tuple[int, int]]()
-    location_index = dict()
+    location_index = dict[tuple[int, int], int]()
     for i, trajectory in enumerate(trajectories):
         for j, _ in enumerate(trajectory):
             location = (i, j)
@@ -257,7 +420,7 @@ def get_clusters(
             location_index[location] = index
 
     # Get the latent vector for each transition
-    encoded_vectors = list()
+    encoded_vectors = list[list[float]]()
     for trajectory in trajectories:
         for transition in trajectory:
             embedding = get_mode_vector(
@@ -271,14 +434,18 @@ def get_clusters(
     # Normalize embeddings
     X = StandardScaler().fit_transform(X)
     if dimensionality_reduce is not None:
-        reducer = umap.UMAP(n_components=dimensionality_reduce)
+        reducer = umap.UMAP(
+            n_components=dimensionality_reduce,
+            random_state=int.from_bytes(_random.randbytes(3), 'big', signed=False),
+        )
         X = reducer.fit_transform(X)
 
     # Cluster latent vectors
     cluster = sklearn.cluster.KMeans(
         n_clusters=cluster_n,
+        random_state=int.from_bytes(_random.randbytes(3), 'big', signed=False),
     )
-    labels = cluster.fit_predict(X)
+    labels = list[int](cluster.fit_predict(X))
 
     for trajectory in trajectories:
         assert len(trajectory) > 0
@@ -287,7 +454,7 @@ def get_clusters(
     new_labels = list(labels)
     for i, trajectory in enumerate(trajectories):
         # Reconstruct sequence of assigned modes
-        modes = list()
+        modes = list[int]()
         for j, transition in enumerate(trajectory):
             location = (i, j)
             index = location_index[location]
@@ -323,7 +490,7 @@ def get_clusters(
 
 
 def get_mean_information_content(
-    X: torch.tensor,  # shape (vector_n, feature_n)
+    X: torch.Tensor,  # shape (vector_n, feature_n)
     device: str,
 ) -> torch.Tensor:
     """Return the mean information content of the given set of vectors
@@ -665,6 +832,7 @@ def get_optimized_error_partition(
         cluster_n=size,
         min_island_size=min_island_size,
         dimensionality_reduce=clustering_dimensionality_reduce,
+        seed=str(_random.random()),
         device=device,
     )
 
