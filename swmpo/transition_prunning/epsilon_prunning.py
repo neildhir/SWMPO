@@ -48,7 +48,6 @@ prediction accuracy. This is a way to navigate the complexity-accuracy
 tradeoff: more complex state machines can be more accurate, but are more prone
 to overfitting and less interpretable.
 """
-from swmpo.model import get_raw_error
 from swmpo.transition import Transition
 from swmpo.transition import equals as is_transition_equal
 from swmpo.partition import StatePartitionItem
@@ -111,7 +110,7 @@ def get_performance_hit(
         l1: tuple[Label, ...],
         l2: tuple[Label, ...],
         ) -> float:
-    perf_hits = list()
+    perf_hits = list[float]()
 
     for ti, (l1i, l2i) in enumerate(zip(l1, l2)):
         e1 = model_errors[ti][l1i]
@@ -237,7 +236,11 @@ def _get_greedily_prunned_partition(
             break
         i += 1
         new_labels = greedy_epsilon_prune(model_errors, labels, epsilon)
-        perf_hit = get_performance_hit(model_errors, original_labels, new_labels)
+        perf_hit = get_performance_hit(
+            model_errors,
+            original_labels,
+            new_labels,
+        )
         if perf_hit > epsilon:
             break
         else:
@@ -245,7 +248,7 @@ def _get_greedily_prunned_partition(
 
     # Compute the new transition code
     new_partition_code = [
-        set()
+        set[tuple[int, int]]()
         for _ in partition_code
     ]
     for episode_j in range(len(all_labels)):
@@ -279,16 +282,15 @@ def get_greedily_prunned_partition(
 
     The partition will have as many subsets, and each new subset
     `i` corresponds roughly to the same subset `i` from the old partition."""
-    all_model_errors = list()
+    all_model_errors = list[list[list[float]]]()
     for episode in episodes:
         # Get each model error
-        model_errors = list()
+        model_errors = list[list[float]]()
         for transition in episode:
-            errors = list()
+            errors = list[float]()
             for item in partition:
-                error = get_raw_error(
+                error = item.local_model.get_raw_error(
                     transition=transition,
-                    model=item.local_model,
                     dt=dt,
                 )
                 errors.append(error)
@@ -345,7 +347,7 @@ def get_greedily_prunned_partition(
         print(debug_message)
         # /DEBUG
 
-    new_partition = list()
+    new_partition = list[StatePartitionItem]()
     for i, item in enumerate(partition):
         subset = [
             episodes[episode_i][transition_i]

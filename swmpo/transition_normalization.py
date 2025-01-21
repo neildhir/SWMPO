@@ -46,8 +46,28 @@ def get_normalized_vector(
     vector: torch.Tensor,
     stats: VectorStats,
 ) -> torch.Tensor:
+    # Patch stdevs
+    stdevs = [
+        stdev_i
+        if stdev_i > 0
+        else 1.0
+        for stdev_i in stats.stdevs
+    ]
     vals = [
-        (val-stats.means[i])/stats.stdevs[i]
+        (val-stats.means[i])/stdevs[i]
+        for i, val in enumerate(vector)
+    ]
+    norm_vec = torch.stack(vals)
+    return norm_vec
+
+
+def get_raw_vector(
+    vector: torch.Tensor,
+    stats: VectorStats,
+) -> torch.Tensor:
+    """'Unnormalize' a vector."""
+    vals = [
+        (val*stats.stdevs[i]+stats.means[i])
         for i, val in enumerate(vector)
     ]
     norm_vec = torch.stack(vals)
@@ -95,6 +115,20 @@ def get_normalized_action(
     stats: TransitionStatistics,
 ) -> torch.Tensor:
     return get_normalized_vector(action, stats.action_normalization)
+
+
+def get_raw_state(
+    state: torch.Tensor,
+    stats: TransitionStatistics,
+) -> torch.Tensor:
+    return get_raw_vector(state, stats.state_normalization)
+
+
+def get_raw_action(
+    action: torch.Tensor,
+    stats: TransitionStatistics,
+) -> torch.Tensor:
+    return get_raw_vector(action, stats.action_normalization)
 
 
 def get_normalized_transition(

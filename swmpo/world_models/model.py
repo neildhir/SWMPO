@@ -50,34 +50,6 @@ def get_relu_mlp(
     return model
 
 
-def get_prediction(
-    source_state: torch.Tensor,
-    action: torch.Tensor,
-    model: torch.nn.Module,
-    dt: float,
-) -> torch.Tensor:
-    """Helper function to output the prediction of the model."""
-    x = torch.cat([source_state, action]).unsqueeze(0)
-    predicted = source_state + model(x)*dt
-    return predicted
-
-
-def get_raw_error(
-    transition: Transition,
-    model: torch.nn.Module,
-    dt: float,
-) -> float:
-    """Helper function to get the L2 distance between the prediction
-    of the model and the ground-truth data."""
-    predicted = get_prediction(
-        source_state=transition.source_state,
-        action=transition.action,
-        model=model,
-        dt=dt,)
-    error = (predicted - transition.next_state).norm()
-    return error.item()
-
-
 def get_input_output_size(
     transition: Transition,
 ) -> tuple[int, int]:

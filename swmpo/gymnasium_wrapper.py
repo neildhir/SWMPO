@@ -181,9 +181,8 @@ class DeepSynthWrapper(Wrapper):
         new_state = info["state"]
         _, new_node = state_machine_model(
             state_machine=self.state_machine,
-            state=cast_state(new_state),
-            prev_action=torch.from_numpy(action),
-            prev_state=cast_state(prev_state),
+            action=torch.from_numpy(action),
+            state=cast_state(prev_state),
             current_node=self.current_node,
             dt=self.dt,
         )

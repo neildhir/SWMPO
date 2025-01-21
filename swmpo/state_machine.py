@@ -10,10 +10,9 @@ from swmpo.transition import get_vector
 from swmpo.transition import Transition
 from swmpo.transition_predicates import get_transition_predicates
 from swmpo.partition import StatePartitionItem
-from swmpo.model import get_input_output_size, get_raw_error
-from swmpo.model import serialize_model
-from swmpo.model import deserialize_model
-from swmpo.model import get_prediction
+from swmpo.world_models.model import get_input_output_size
+from swmpo.world_models.model import serialize_model
+from swmpo.world_models.model import deserialize_model
 import torch
 from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -55,19 +54,26 @@ class StateMachineOptimizationResult:
 
 def state_machine_model(
         state_machine: StateMachine,
-        prev_state: torch.Tensor,
-        prev_action: torch.Tensor,
         state: torch.Tensor,
+        action: torch.Tensor,
         current_node: int,
         dt: float,
         ) -> tuple[torch.Tensor, int]:
     node_indices = list(range(len(state_machine.local_models)))
 
+    # Predict next state
+    local_model = state_machine.local_models[current_node]
+    next_state = local_model.get_prediction(
+        source_state=state,
+        action=action,
+        dt=dt,
+    )
+
     # Test each transition predicate
     transition = Transition(
-        source_state=prev_state,
-        action=prev_action,
-        next_state=state,
+        source_state=state,
+        action=action,
+        next_state=next_state,
     )
     x = get_vector(transition)
     acceptable_next_states = list[int]()
@@ -89,13 +95,6 @@ def state_machine_model(
         next_node = current_node
     else:
         next_node = acceptable_next_states[0]
-
-    # Predict next state
-    next_state = get_prediction(
-        source_state=prev_state,
-        action=prev_action,
-        model=state_machine.local_models[current_node],
-    )
     return (next_state, next_node)
 
 
@@ -118,9 +117,8 @@ def get_visited_states(
     for transition in episode:
         _, next_node = state_machine_model(
             state_machine=state_machine,
-            prev_state=transition.source_state,
-            state=transition.next_state,
-            prev_action=transition.action,
+            state=transition.source_state,
+            action=transition.action,
             current_node=current_node,
             dt=dt,
         )
@@ -154,7 +152,7 @@ def get_local_model_errors(
     for transition in episode:
         # Evaluate each model in the current transition
         transition_errors = [
-            get_raw_error(transition, model, dt)
+            model.get_raw_error(transition, dt)
             for model in state_machine.local_models
         ]
         episode_errors.append(transition_errors)
@@ -389,9 +387,8 @@ def get_state_machine_errors(
     for transition in episode:
         predicted_next_state, next_node = state_machine_model(
             state_machine=state_machine,
-            state=transition.next_state,
-            prev_state=transition.source_state,
-            prev_action=transition.action,
+            state=transition.source_state,
+            action=transition.action,
             current_node=current_node,
             dt=dt,
         )
