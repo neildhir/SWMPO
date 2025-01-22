@@ -88,9 +88,9 @@ def get_optimized_model(
     # Build regression targets
     # tm1 is "t minus 1". E.g., stm1 = s{t-1}
     # Similarly, tp1 is "t plus 1".
-    St_list = list()
-    At_list = list()
-    Stp1_list = list()
+    St_list = list[list[float]]()
+    At_list = list[list[float]]()
+    Stp1_list = list[list[float]]()
     for transition in transitions:
         st = transition.source_state
         at = transition.action
@@ -120,8 +120,10 @@ def get_optimized_model(
     At = torch.tensor(At_list)
     Stp1 = torch.tensor(Stp1_list)
 
+    mse = torch.nn.MSELoss()
+
     # Run gradient descent
-    loss_log = list()
+    loss_log = list[float]()
     indices = list(range(len(St)))
     print(f"[get_predictive_residual_mode] Dataset size: {len(indices)}")
 
@@ -143,13 +145,14 @@ def get_optimized_model(
 
         # Get model output
         DeltaSt_batch_predicted = model(StAt_batch)
+        Stp1_batch_predicted = St_batch + DeltaSt_batch_predicted*dt
 
         # Get model errors
-        Stp1_batch_predicted = St_batch + DeltaSt_batch_predicted*dt
-        errors = (Stp1_batch - Stp1_batch_predicted)
+        target = Stp1_batch
+        output = Stp1_batch_predicted
 
-        # Aggregate weighted errors
-        loss = (errors.norm(dim=1)**2).mean()
+        # Get cost
+        loss = mse(target, output)
 
         # Step optimization algorithm
         loss.backward()
