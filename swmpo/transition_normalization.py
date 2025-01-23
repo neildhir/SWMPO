@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from swmpo.transition import Transition
 import statistics
 import torch
+import json
+from pathlib import Path
 
 
 @dataclass
@@ -11,6 +13,34 @@ class VectorStats:
     maxs: list[float]
     mins: list[float]
     stdevs: list[float]
+
+
+def serialize_vector_stats(
+    stats: VectorStats,
+    output_json: Path,
+):
+    obj = dict(
+        means=stats.means,
+        maxs=stats.maxs,
+        mins=stats.mins,
+        stdevs=stats.stdevs,
+    )
+    with open(output_json, "wt") as fp:
+        json.dump(obj, fp, indent=2)
+
+
+def deserialize_vector_stats(
+    serialized_json: Path,
+) -> VectorStats:
+    with open(serialized_json, "rt") as fp:
+        obj = json.load(fp)
+    vector_stats = VectorStats(
+        means=obj["means"],
+        maxs=obj["maxs"],
+        mins=obj["mins"],
+        stdevs=obj["stdevs"],
+    )
+    return vector_stats
 
 
 def get_vector_stats(vectors: list[list[float]]) -> VectorStats:

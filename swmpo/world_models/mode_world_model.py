@@ -257,6 +257,8 @@ def get_predictive_residual_encoder(
     Atm1 = torch.tensor(Atm1_list)
     Stp1 = torch.tensor(Stp1_list)
 
+    mse = torch.nn.MSELoss()
+
     # Run gradient descent
     loss_log = list()
     indices = list(range(len(St)))
@@ -287,7 +289,6 @@ def get_predictive_residual_encoder(
 
         # Get model errors
         Stp1_batch_predicted = St_batch + DeltaSt_batch_predicted*dt
-        errors = (Stp1_batch - Stp1_batch_predicted)
 
         # Get information bottleneck regularization term
         information_content = information_content_regularization_scale * \
@@ -303,7 +304,9 @@ def get_predictive_residual_encoder(
             )
 
         # Aggregate weighted errors
-        loss = errors.norm(dim=1).mean()
+        target = Stp1_batch
+        output = Stp1_batch_predicted
+        loss = mse(target, output)
         loss = loss + information_content
         loss = loss + mutual_information
 

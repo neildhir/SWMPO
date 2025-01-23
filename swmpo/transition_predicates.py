@@ -14,7 +14,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.neural_network import MLPClassifier
 from sklearn.tree import DecisionTreeClassifier
 from swmpo.tree_to_predicate import tree_to_predicate
-from swmpo.tree_to_predicate import Predicate
+from swmpo.predicates import Predicate
 import random
 from dataclasses import dataclass
 
@@ -27,7 +27,7 @@ class TransitionPredicates:
 
 def get_transition_predicates(
     partition: list[list[Transition]],
-    predicate_hyperparameters: dict,
+    predicate_hyperparameters: dict[str, float | int | str],
     seed: str,
 ) -> TransitionPredicates:
     """Returns the adjacency matrix containing the
@@ -96,6 +96,7 @@ def get_transition_predicates(
             #])
             tree = DecisionTreeClassifier(
                 random_state=_random.getrandbits(32),
+                **predicate_hyperparameters,
             )
             tree.fit(X, Y)
 

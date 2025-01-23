@@ -11,8 +11,8 @@ from swmpo.transition import Transition
 from swmpo.transition_predicates import get_transition_predicates
 from swmpo.partition import StatePartitionItem
 from swmpo.world_models.model import get_input_output_size
-from swmpo.world_models.model import serialize_model
-from swmpo.world_models.model import deserialize_model
+from swmpo.world_models.world_model import serialize_model
+from swmpo.world_models.world_model import deserialize_model
 import torch
 from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -22,6 +22,8 @@ import json
 import tempfile
 import shutil
 import zipfile
+
+from swmpo.world_models.world_model import WorldModel
 
 
 # Serialize local models
@@ -38,7 +40,7 @@ class StateMachine:
     - transition_histogram[i][j]: how many times transition (i, j) was
       taken in the training data. Only for logging purposes.
     """
-    local_models: list[torch.nn.Module]
+    local_models: list[WorldModel]
     transition_predicates: list[list[Predicate]]
     transition_histogram: list[list[int]]
     local_models_hidden_sizes: list[int]
@@ -80,8 +82,7 @@ def state_machine_model(
     for j in node_indices:
         predicate = state_machine.transition_predicates[current_node][j]
 
-        x_list = list[float](x.detach().reshape(1, -1).numpy().tolist())
-        # robustness_value = predicate.predict(x_numpy)
+        x_list = list[float](x.detach().flatten().numpy().tolist())
         robustness_value = get_robustness_value(
             predicate,
             x_list,
@@ -332,7 +333,7 @@ def deserialize_state_machine(
 
 def get_partition_induced_state_machine(
     partition: list[StatePartitionItem],
-    predicate_hyperparameters: dict,
+    predicate_hyperparameters: dict[str, float | int | str],
     seed: str,
 ) -> StateMachine:
     _random = random.Random(seed)

@@ -6,8 +6,8 @@ from swmpo.transition import get_vector
 from swmpo.transition import serialize
 from swmpo.transition import deserialize
 from swmpo.world_models.model import get_input_output_size
-from swmpo.world_models.model import serialize_model
-from swmpo.world_models.model import deserialize_model
+from swmpo.world_models.world_model import serialize_model
+from swmpo.world_models.world_model import deserialize_model
 from swmpo.world_models.world_model import WorldModel
 from swmpo.world_models.world_model import get_optimized_model
 from swmpo.world_models.mode_world_model import ModeWorldModel
