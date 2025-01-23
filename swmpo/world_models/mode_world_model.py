@@ -264,6 +264,10 @@ def get_predictive_residual_encoder(
     indices = list(range(len(St)))
     print(f"[get_predictive_residual_mode] Dataset size: {len(indices)}")
 
+    # To avoid clutering stdout, print 10 times during the training
+    print_iter_is = [0, iter_n-1]
+    print_iter_is.extend(list(range(0, iter_n, iter_n//10)))
+
     for iter_i in range(iter_n):
 
         # Sample batch
@@ -318,7 +322,7 @@ def get_predictive_residual_encoder(
         # Log losses
         loss_log.append(loss.item())
 
-        if verbose:
+        if verbose and iter_i in print_iter_is:
             print(f"[get_predictive_residual_encoder] Iter: {iter_i}/{iter_n}; Loss: {loss.item()}")
 
     mode_world_model = ModeWorldModel(
