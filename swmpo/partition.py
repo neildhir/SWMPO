@@ -9,7 +9,10 @@ from swmpo.world_models.model import get_input_output_size
 from swmpo.world_models.model import serialize_model
 from swmpo.world_models.model import deserialize_model
 from swmpo.world_models.world_model import WorldModel
+from swmpo.world_models.world_model import get_optimized_model
 from swmpo.world_models.mode_world_model import ModeWorldModel
+from swmpo.world_models.mode_world_model import get_predictive_residual_encoder
+from swmpo.world_models.mode_world_model import get_mode_vector
 from swmpo.transition_prunning.island_prunning import prune_short_transitions
 from sklearn.preprocessing import StandardScaler
 from functools import cached_property
