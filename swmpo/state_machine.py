@@ -282,10 +282,9 @@ def deserialize_state_machine(
             local_model_paths,
             key=lambda path: int(path.stem),
         )
-        local_models = list[torch.nn.Module]()
+        local_models = list[WorldModel]()
         for local_model_path in sorted_local_model_paths:
             local_model = deserialize_model(local_model_path)
-            local_model = local_model.eval()
             local_models.append(local_model)
 
         # Load transition predicates

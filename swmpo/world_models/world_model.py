@@ -136,8 +136,31 @@ def deserialize_model(
         model_path = output_dir/"model.pt"
         state_dict = torch.load(model_path, weights_only=True)
         model.load_state_dict(state_dict)
+        model = model.eval()
 
-    return model
+        # Load normalization stats
+        state_normalization_path = output_dir/"state_normalization.json"
+        action_normalization_path = output_dir/"action_normalization.json"
+        state_normalization = deserialize_vector_stats(
+            state_normalization_path,
+        )
+        action_normalization = deserialize_vector_stats(
+            action_normalization_path,
+        )
+
+        # Load loss log
+        loss_log_path = output_dir/"loss_log.json"
+        with open(loss_log_path, "rt") as fp:
+            loss_log = list[float](json.load(fp))
+
+        world_model = WorldModel(
+            model=model,
+            state_normalization=state_normalization,
+            action_normalization=action_normalization,
+            loss_log=loss_log,
+        )
+
+    return world_model
 
 
 def get_optimized_model(
