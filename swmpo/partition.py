@@ -386,6 +386,7 @@ def get_optimized_error_partition(
     seed: str,
     min_island_size: int,
     batch_size: int,
+    trajectory_batch_size: int,
     mutual_information_mini_batch_size: int,
     device: str,
     verbose: bool,
@@ -428,18 +429,37 @@ def get_optimized_error_partition(
     # Assemble partition items
     partition = list[StatePartitionItem]()
     for cluster in clusters:
+
+        cluster_sub_trajectories = list[list[Transition]]()
+
+        for i, trajectory in enumerate(trajectories):
+            sub_trajectory = list[Transition]()
+
+            for j, t in enumerate(trajectory):
+                if (i, j) not in cluster:
+                    if len(sub_trajectory) > 0:
+                        # We have transitioned out of the cluster
+                        cluster_sub_trajectories.append(sub_trajectory)
+                        sub_trajectory = list[Transition]()
+                else:
+                    # We continue building the sub-trajectory
+                    sub_trajectory.append(t)
+
+            if len(sub_trajectory) > 1:
+                cluster_sub_trajectories.append(sub_trajectory)
+
         subset = [
             trajectories[i][j]
             for (i, j) in cluster
         ]
         model = get_optimized_model(
-            transitions=subset,
+            trajectories=cluster_sub_trajectories,
             hidden_sizes=hidden_sizes,
             learning_rate=learning_rate,
             iter_n=mode_model_iter_n,
             dt=dt,
             seed=str(_random.random()),
-            batch_size=batch_size,
+            trajectory_batch_size=trajectory_batch_size,
             device=device,
             verbose=verbose,
         )
@@ -475,6 +495,7 @@ def get_partition(
     min_island_size: int,
     seed: str,
     batch_size: int,
+    trajectory_batch_size: int,
     mutual_information_mini_batch_size: int,
     device: str,
     verbose: bool,
@@ -504,6 +525,7 @@ def get_partition(
         size=size,
         verbose=verbose,
         batch_size=batch_size,
+        trajectory_batch_size=trajectory_batch_size,
         mutual_information_mini_batch_size=mutual_information_mini_batch_size,
         min_island_size=min_island_size,
         device=device,

@@ -50,7 +50,11 @@ Predicate = (
 
 def predicate_to_str(predicate: Predicate) -> str:
     """Serialize predicate as a string."""
-    return jsonpickle.encode(predicate, make_refs=False)
+    return jsonpickle.encode(
+        predicate,
+        make_refs=False,
+        indent=2,
+    )
 
 
 def type_check_value(obj: Any) -> bool:

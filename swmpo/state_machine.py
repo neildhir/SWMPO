@@ -82,7 +82,7 @@ def state_machine_model(
     for j in node_indices:
         predicate = state_machine.transition_predicates[current_node][j]
 
-        x_list = list[float](x.detach().flatten().numpy().tolist())
+        x_list = list[float](x.detach().flatten().cpu().numpy().tolist())
         robustness_value = get_robustness_value(
             predicate,
             x_list,

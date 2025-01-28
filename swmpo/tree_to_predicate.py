@@ -6,6 +6,7 @@ from swmpo.predicates import Feature
 from swmpo.predicates import LessThan
 from swmpo.predicates import GreaterThan
 from swmpo.predicates import And
+from swmpo.predicates import Or
 
 
 def tree_to_predicate(tree: DecisionTreeClassifier) -> Predicate:
@@ -83,4 +84,4 @@ def tree_to_predicate(tree: DecisionTreeClassifier) -> Predicate:
         return False
     if len(true_predicates) == 1:
         return true_predicates[0]
-    return reduce(And, true_predicates)
+    return reduce(Or, true_predicates)

@@ -257,27 +257,40 @@ def get_predictive_residual_encoder(
     Atm1 = torch.tensor(Atm1_list)
     Stp1 = torch.tensor(Stp1_list)
 
+    # DEBUG
+    St = St.to(device=device)
+    At = At.to(device=device)
+    Stm1 = Stm1.to(device=device)
+    Atm1 = Atm1.to(device=device)
+    Stp1 = Stp1.to(device=device)
+    # /DEBUG
+
     mse = torch.nn.MSELoss()
 
     # Run gradient descent
     loss_log = list()
     indices = list(range(len(St)))
-    print(f"[get_predictive_residual_mode] Dataset size: {len(indices)}")
+    print(f"[get_predictive_residual_encoder] Dataset size: {len(indices)}")
 
     # To avoid clutering stdout, print 10 times during the training
     print_iter_is = [0, iter_n-1]
-    print_iter_is.extend(list(range(0, iter_n, iter_n//10)))
+    print_iter_is.extend(list(range(0, iter_n, max(iter_n//10, 1))))
 
     for iter_i in range(iter_n):
 
         # Sample batch
         batch_is = _random.sample(indices, k=min(batch_size, len(indices)))
 
-        St_batch = St[batch_is].to(device=device)
-        At_batch = At[batch_is].to(device=device)
-        Stm1_batch = Stm1[batch_is].to(device=device)
-        Atm1_batch = Atm1[batch_is].to(device=device)
-        Stp1_batch = Stp1[batch_is].to(device=device)
+        #St_batch = St[batch_is].to(device=device)
+        #At_batch = At[batch_is].to(device=device)
+        #Stm1_batch = Stm1[batch_is].to(device=device)
+        #Atm1_batch = Atm1[batch_is].to(device=device)
+        #Stp1_batch = Stp1[batch_is].to(device=device)
+        St_batch = St[batch_is]
+        At_batch = At[batch_is]
+        Stm1_batch = Stm1[batch_is]
+        Atm1_batch = Atm1[batch_is]
+        Stp1_batch = Stp1[batch_is]
 
         # Get joint variable SAS_{t} = (S_{t-1}, A_{t-1}, S_{t})
         SASt_batch = torch.cat([Stm1_batch, Atm1_batch, St_batch], dim=1)
