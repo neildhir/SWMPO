@@ -1,21 +1,11 @@
 from dataclasses import dataclass
 from swmpo.transition import Transition
-from swmpo.transition_normalization import VectorStats
-from swmpo.transition_normalization import serialize_vector_stats
-from swmpo.transition_normalization import deserialize_vector_stats
-from swmpo.transition_normalization import get_vector_stats
-from swmpo.transition_normalization import get_normalized_vector
-from swmpo.transition_normalization import get_raw_vector
-from swmpo.world_models.model import get_relu_mlp
 from sklearn.preprocessing import StandardScaler
-from sklearn.neighbors import KNeighborsRegressor
 from sklearn.neural_network import MLPRegressor
-from sklearn.base import BaseEstimator
 from joblib import dump, load
 import random
 import torch
 import tempfile
-import json
 import shutil
 from pathlib import Path
 import zipfile
@@ -26,7 +16,7 @@ class WorldModel:
     """Simple nearest neighbor world model."""
     source_scaler: StandardScaler
     next_scaler: StandardScaler
-    regressor: BaseEstimator
+    regressor: MLPRegressor
 
     def get_prediction(
         self,
@@ -117,19 +107,15 @@ def deserialize_model(
 
 def get_optimized_model(
     trajectories: list[list[Transition]],
-    hidden_sizes: list[int],
-    learning_rate: float,
-    iter_n: int,
-    dt: float,
+    hyperparameters: dict[str, str | int | float],
+    dt: float,  # unused for now
     seed: str,
-    trajectory_batch_size: int,
-    device: str,
-    verbose: bool,
 ) -> WorldModel:
     """Helper function to optimize the partition ensemble by error
     weighting."""
     source_v = list[list[float]]()
     next_v = list[list[float]]()
+    _random = random.Random(seed)
 
     print(f"[get_optimized_model] Trajectory number: {len(trajectories)}")
 
@@ -149,7 +135,10 @@ def get_optimized_model(
     source_v = source_scaler.transform(source_v)
     next_v = next_scaler.transform(next_v)
 
-    regressor = MLPRegressor()
+    regressor = MLPRegressor(
+        random_state=_random.getrandbits(32),
+        **hyperparameters,
+    )
     regressor.fit(source_v, next_v)
 
     return WorldModel(
