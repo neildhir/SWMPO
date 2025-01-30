@@ -52,10 +52,14 @@ def _get_best_permutation(
 
     That is, if we have a sequence `[0, 2, 3, 2, 4]`, we could return
     `[0, 3, 2, 3, 4]`.
+
+    Indices is the set of labels that can be permuted.
     """
     best_error = math.inf
     best_perm = None
     i = 0
+    all_indices = set(sequence) | set(ground_truth)
+    non_permuted_indices = all_indices - set(indices)
     for permutation in permutations(indices):
         if i > 1000:
             break  # TODO: do something about large index sets
@@ -64,6 +68,9 @@ def _get_best_permutation(
             original: new
             for original, new in zip(indices, permutation)
         }
+        # complete permutation
+        for i in non_permuted_indices:
+            perm[i] = i
         new_sequence = [
             perm[original]
             for original in sequence
@@ -92,7 +99,6 @@ def get_best_permutation(
     That is, if we have a sequence `[1, 2, 3, 2, 4]`, we could return
     `[1, 3, 2, 3, 4]`.
     """
-    initial_state = -1
     indices = list((set(sequence)|set(ground_truth)) - set([initial_state]))
     perm = _get_best_permutation(
         sequence=sequence,
