@@ -25,6 +25,7 @@ import shutil
 import umap
 import json
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 # Avoid pytorch from doing threading. This is so that the script doesn't
 # take over the computer's resources. You can remove these lines if not running
@@ -72,9 +73,6 @@ def serialize_partition_item(
         model_path = output_dir/"model.zip"
         serialize_model(
             model=partition_item.local_model,
-            input_size=partition_item.local_model_input_size,
-            output_size=partition_item.local_model_output_size,
-            hidden_sizes=partition_item.hidden_sizes,
             output_zip_path=model_path,
         )
 
@@ -125,10 +123,20 @@ def deserialize_partition_item(
             transition_directory = list[str](json.load(fp))
 
         # Load transitions
+        futures = list()
+        with ThreadPoolExecutor() as executor:
+            for i, transition_path in enumerate(transition_directory):
+                zip_path = output_dir/"transition_subset"/transition_path
+                future = executor.submit(
+                    deserialize,
+                    zip_path,
+                )
+                futures.append(future)
+
         subset = list[Transition]()
-        for transition_path in transition_directory:
-            zip_path = output_dir/"transition_subset"/transition_path
-            transition = deserialize(zip_path)
+        for i, future in enumerate(futures):
+            print(f"Deserializing partition item {i}/{len(futures)}")
+            transition = future.result()
             subset.append(transition)
 
         # Load hidden sizes
@@ -191,12 +199,51 @@ def deserialize_partition(zip_path: Path) -> list[StatePartitionItem]:
             item_paths = list[str](json.load(fp))
 
         # Load each partition item
-        for item_path in item_paths:
+        for i, item_path in enumerate(item_paths):
             zip_path = output_dir/item_path
             item = deserialize_partition_item(zip_path)
             items.append(item)
 
     return items
+
+
+def deserialize_partition_item_local_model(
+    zip_path: Path,
+) -> WorldModel:
+    """Deserialize a partition item from a ZIP file."""
+    with tempfile.TemporaryDirectory() as tmpdirname:
+        output_dir = Path(tmpdirname)
+
+        with zipfile.ZipFile(zip_path, "r") as zip_ref:
+            zip_ref.extract("model.zip", path=output_dir)
+
+        # Load model
+        model_path = output_dir/"model.zip"
+        local_model = deserialize_model(model_path)
+    return local_model
+
+
+def deserialize_partition_local_models(zip_path: Path) -> list[WorldModel]:
+    models = list[WorldModel]()
+
+    with tempfile.TemporaryDirectory() as tmpdirname:
+        output_dir = Path(tmpdirname)
+
+        with zipfile.ZipFile(zip_path, "r") as zip_ref:
+            zip_ref.extractall(output_dir)
+
+        # Load directory
+        item_directory_json_path = output_dir/"item_directory.json"
+        with open(item_directory_json_path, "rt") as fp:
+            item_paths = list[str](json.load(fp))
+
+        # Load each partition item
+        for i, item_path in enumerate(item_paths):
+            zip_path = output_dir/item_path
+            model = deserialize_partition_item_local_model(zip_path)
+            models.append(model)
+
+    return models
 
 
 class PartitionSortingError(Exception):
@@ -239,9 +286,9 @@ def get_initial_transition_n(
 
 
 def get_sorted_partition(
-        partition: list[StatePartitionItem],
-        episodes: list[list[Transition]],
-        ) -> list[StatePartitionItem]:
+    partition: list[StatePartitionItem],
+    episodes: list[list[Transition]],
+) -> list[StatePartitionItem]:
     """Sort the partition so that the partition item with the most
     initial transitions is first."""
     # Identify first item
@@ -456,6 +503,7 @@ def get_optimized_error_partition(
             trajectories=cluster_sub_trajectories,
             dt=dt,
             seed=str(_random.random()),
+            verbose=verbose,
         )
         partition_item = StatePartitionItem(
             local_model=model,

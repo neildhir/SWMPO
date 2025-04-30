@@ -15,15 +15,16 @@ from swmpo.transition import Transition
 from swmpo.state_machine import get_local_model_errors
 from swmpo.state_machine import get_state_machine_errors
 from swmpo.state_machine import get_visited_states
+from swmpo.state_machine import state_machine_model
 from swmpo.sequence_distance import _get_best_permutation
 import random
 
 
 def plot_state_machine(
-        state_machine: StateMachine,
-        active_state: int,
-        output_path: Path,
-        ):
+    state_machine: StateMachine,
+    active_state: int,
+    output_path: Path,
+):
     """Plot the state machine diagram."""
     G = nx.DiGraph()
     state_indices = list(range(len(state_machine.local_models)))
@@ -54,11 +55,11 @@ def plot_state_machine(
 
 
 def plot_animation(
-        state_machine: StateMachine,
-        visited_states: list[int],
-        output_path: Path,
-        fps: int,
-        ):
+    state_machine: StateMachine,
+    visited_states: list[int],
+    output_path: Path,
+    fps: int,
+):
     """Plot an animation of the given state machine."""
     with tempfile.TemporaryDirectory() as tdir:
         frame_dir = Path(tdir)
@@ -78,11 +79,11 @@ def plot_animation(
 
 
 def plot_state_machine_errors_diagram(
-        state_machine: StateMachine,
-        local_model_errors: list[float],
-        max_error: float,
-        output_path: Path,
-        ):
+    state_machine: StateMachine,
+    local_model_errors: list[float],
+    max_error: float,
+    output_path: Path,
+):
     """Plot the state machine diagram coloring the nodes according to
     their prediction error."""
     G = nx.DiGraph()
@@ -120,11 +121,11 @@ def plot_state_machine_errors_diagram(
 
 
 def plot_errors_animation(
-        state_machine: StateMachine,
-        local_model_errors: list[list[float]],
-        output_path: Path,
-        fps: int,
-        ):
+    state_machine: StateMachine,
+    local_model_errors: list[list[float]],
+    output_path: Path,
+    fps: int,
+):
     """Plot an animation of the given state machine."""
     max_error = max(max(errors) for errors in local_model_errors)
     with tempfile.TemporaryDirectory() as tdir:
@@ -145,7 +146,9 @@ def plot_errors_animation(
         )
 
 
-def get_starts_widths(visited_states: list[int]) -> tuple[list[int], list[int], list[int]]:
+def get_starts_widths(
+    visited_states: list[int],
+) -> tuple[list[int], list[int], list[int]]:
     """Helper function to compute the starts and widths for matplotlib's `barh`
     function, for visualizing sequences of visited states."""
     starts = [0]
@@ -181,13 +184,13 @@ def get_partition_colors() -> list[tuple[float, float, float, float]]:
 
 
 def plot_state_machine_errors(
-        state_machine: StateMachine,
-        episode: list[Transition],
-        initial_state: int,
-        dt: float,
-        ground_truth_visited_states: list[int] | None,
-        output_path: Path,
-        ):
+    state_machine: StateMachine,
+    episode: list[Transition],
+    initial_state: int,
+    dt: float,
+    ground_truth_visited_states: list[int] | None,
+    output_path: Path,
+):
     """Plot the error of the state machine for predicting the given episode."""
     # Run state machine
     local_model_errors = get_local_model_errors(
@@ -280,5 +283,136 @@ def plot_state_machine_errors(
     # Save figure
     fig.legend()
     fig.suptitle('State machine prediction errors')
+    fig.tight_layout()
+    fig.savefig(output_path)
+
+
+def get_state_machine_forecasting_errors(
+    state_machine: StateMachine,
+    episode: list[Transition],
+    initial_state: int,
+    dt: float,
+) -> list[float]:
+    """Return the forecasting errors of the state machine over the given
+    episode (i.e., using the state machine from the initial
+    state to simulate the system and comparing with the ground-truth
+    states)."""
+    errors = list[float]()
+
+    state = episode[0].source_state
+    mode = initial_state
+
+    for transition in episode:
+        # Get current error
+        real = transition.source_state
+        step_error = (real - state).norm()
+        errors.append(step_error.item())
+
+        # Step the simulation
+        state, mode = state_machine_model(
+            state_machine=state_machine,
+            state=state,
+            action=transition.action,
+            current_node=mode,
+            dt=dt,
+        )
+
+    return errors
+
+
+def plot_state_machine_forecasting_errors(
+    state_machine: StateMachine,
+    episode: list[Transition],
+    initial_state: int,
+    dt: float,
+    ground_truth_visited_states: list[int] | None,
+    output_path: Path,
+):
+    """Plot the error of the state machine for predicting the given episode."""
+    # Run state machine
+    local_model_errors = get_local_model_errors(
+        state_machine=state_machine,
+        episode=episode,
+        dt=dt,
+    )
+    forecasting_errors = get_state_machine_forecasting_errors(
+        state_machine=state_machine,
+        episode=episode,
+        initial_state=initial_state,
+        dt=dt,
+    )
+    visited_states = get_visited_states(
+        state_machine=state_machine,
+        initial_state=initial_state,
+        episode=episode,
+        dt=dt,
+    )
+
+    # Get state machine forecasting errors
+
+    # Create matplotlib figure
+    fig = Figure()
+    _ = FigureCanvas(fig)
+
+    # Choose model colors
+    partition_colors = get_partition_colors()
+
+    # Permute local models for easy visualization
+    if ground_truth_visited_states is not None:
+        # Get mode permutation
+        perm = _get_best_permutation(
+            sequence=visited_states,
+            ground_truth=ground_truth_visited_states,
+            indices=list(range(len(state_machine.local_models))),
+        )
+        local_model_colors = [
+            partition_colors[perm[i]] if i in perm.keys() else partition_colors[i]
+            for i in range(len(partition_colors))
+        ]
+    else:
+        local_model_colors = list(partition_colors)
+
+    # Plot errors
+    ax1 = fig.add_subplot(2, 1, 1)
+    x = list(range(len(local_model_errors)))
+    ax1.plot(
+        x,
+        forecasting_errors,
+        color='black',
+        linestyle='-',
+        label="Full state machine",
+    )
+    ax1.set_xlim(left=0, right=len(x))
+
+    # Plot active states
+    ax2 = fig.add_subplot(2, 1, 2)
+    labels = ["FSM states"]
+    starts, widths, colors = get_starts_widths(visited_states)
+    color = [local_model_colors[i] for i in colors]
+    ax2.barh(labels, widths, left=starts, height=0.5, color=color)
+    ax2.set_xlim(left=0, right=len(x))
+
+    # Plot "partition"
+    labels = ["Minimum-loss induced states"]
+    induced_visited_states = list()
+    for step_losses in local_model_errors:
+        indices = list(range(len(step_losses)))
+        min_loss_i = min(indices, key=lambda i: step_losses[i])
+        induced_visited_states.append(min_loss_i)
+    starts, widths, colors = get_starts_widths(induced_visited_states)
+    color = [local_model_colors[i] for i in colors]
+    ax2.barh(labels, widths, left=starts, height=0.5, color=color)
+    ax2.set_xlim(left=0, right=len(x))
+
+    # Plot ground truth
+    if ground_truth_visited_states is not None and len(ground_truth_visited_states) > 0:
+        labels = ["Ground truth states"]
+        starts, widths, colors = get_starts_widths(ground_truth_visited_states)
+        color = [partition_colors[i] for i in colors]
+        ax2.barh(labels, widths, left=starts, height=1.5, color=color)
+
+    # Save figure
+    fig.legend()
+    fig.suptitle('Long-horizon forecasting performance')
     fig.tight_layout()
     fig.savefig(output_path)

@@ -55,12 +55,12 @@ class StateMachineOptimizationResult:
 
 
 def state_machine_model(
-        state_machine: StateMachine,
-        state: torch.Tensor,
-        action: torch.Tensor,
-        current_node: int,
-        dt: float,
-        ) -> tuple[torch.Tensor, int]:
+    state_machine: StateMachine,
+    state: torch.Tensor,
+    action: torch.Tensor,
+    current_node: int,
+    dt: float,
+) -> tuple[torch.Tensor, int]:
     node_indices = list(range(len(state_machine.local_models)))
 
     # Predict next state
@@ -178,9 +178,6 @@ def serialize_state_machine(
             model_path = local_models_dir/f"{i}.zip"
             serialize_model(
                 model,
-                input_size=state_machine.local_models_input_size,
-                output_size=state_machine.local_models_output_size,
-                hidden_sizes=state_machine.local_models_hidden_sizes,
                 output_zip_path=model_path,
             )
 
