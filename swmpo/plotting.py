@@ -9,6 +9,7 @@ import tempfile
 import networkx as nx
 import ffmpeg
 import numpy as np
+import json
 from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 from matplotlib.figure import Figure
 from swmpo.transition import Transition
@@ -189,7 +190,7 @@ def plot_state_machine_errors(
     initial_state: int,
     dt: float,
     ground_truth_visited_states: list[int] | None,
-    output_path: Path,
+    output_dir: Path,
 ):
     """Plot the error of the state machine for predicting the given episode."""
     # Run state machine
@@ -281,10 +282,22 @@ def plot_state_machine_errors(
         ax2.barh(labels, widths, left=starts, height=1.5, color=color)
 
     # Save figure
+    fig_output_path = output_dir/f"state_machine_errors.svg"
     fig.legend()
     fig.suptitle('State machine prediction errors')
     fig.tight_layout()
-    fig.savefig(output_path)
+    fig.savefig(fig_output_path)
+
+    # Save data
+    data_output_path = output_dir/f"data.json"
+    data = dict(
+        local_model_errors=local_model_errors,
+        state_machine_errors=state_machine_errors,
+        visited_states=visited_states,
+        ground_truth_visited_states=ground_truth_visited_states,
+    )
+    with open(data_output_path, "wt") as fp:
+        json.dump(data, fp, indent=2)
 
 
 def get_state_machine_forecasting_errors(
