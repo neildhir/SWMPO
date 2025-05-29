@@ -2,12 +2,12 @@
 <!-- Created with Inkscape (http://www.inkscape.org/) -->
 
 <svg
-   width="39.733883mm"
-   height="8.0046539mm"
-   viewBox="0 0 39.733883 8.0046539"
+   width="53.360092mm"
+   height="18.01815mm"
+   viewBox="0 0 53.36009 18.01815"
    version="1.1"
    id="svg1"
-   inkscape:version="1.3.2 (1:1.3.2+202311252150+091e20ef0f)"
+   inkscape:version="1.4.2 (1:1.4.2+202505120738+ebf0e940d0)"
    sodipodi:docname="logo.svg"
    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
@@ -23,9 +23,9 @@
      inkscape:pagecheckerboard="0"
      inkscape:deskcolor="#d1d1d1"
      inkscape:document-units="mm"
-     inkscape:zoom="2.6621749"
-     inkscape:cx="122.64408"
-     inkscape:cy="46.578458"
+     inkscape:zoom="2.4294037"
+     inkscape:cx="55.569192"
+     inkscape:cy="-9.4673438"
      inkscape:window-width="1904"
      inkscape:window-height="987"
      inkscape:window-x="8"
@@ -33,22 +33,81 @@
      inkscape:window-maximized="0"
      inkscape:current-layer="layer1" />
   <defs
-     id="defs1" />
+     id="defs1">
+    <marker
+       style="overflow:visible"
+       id="ArrowWide-7"
+       refX="0"
+       refY="0"
+       orient="auto-start-reverse"
+       inkscape:stockid="Wide arrow"
+       markerWidth="0.80000001"
+       markerHeight="0.80000001"
+       viewBox="0 0 1 1"
+       inkscape:isstock="true"
+       inkscape:collect="always"
+       preserveAspectRatio="xMidYMid">
+      <path
+         style="fill:none;stroke:context-stroke;stroke-width:1;stroke-linecap:butt"
+         d="M 3,-3 0,0 3,3"
+         transform="rotate(180,0.125,0)"
+         sodipodi:nodetypes="ccc"
+         id="path1-5" />
+    </marker>
+  </defs>
   <g
      inkscape:label="Layer 1"
      inkscape:groupmode="layer"
      id="layer1"
-     transform="translate(-59.698499,-45.495885)">
+     transform="translate(-13.576067,-105.60058)">
     <text
        xml:space="preserve"
-       style="font-size:10.5833px;line-height:1.25;font-family:sans-serif;word-spacing:0px;stroke-width:0.264583"
-       x="59.00087"
-       y="53.350677"
+       style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:10.5833px;line-height:1.25;font-family:'Linux Libertine O';-inkscape-font-specification:'Linux Libertine O';word-spacing:0px;fill:#252a34;fill-opacity:1;stroke-width:0.264583"
+       x="30.085167"
+       y="117.29966"
        id="text1"><tspan
          sodipodi:role="line"
          id="tspan1"
-         style="stroke-width:0.264583"
-         x="59.00087"
-         y="53.350677">SWMPO</tspan></text>
+         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-family:'Linux Libertine O';-inkscape-font-specification:'Linux Libertine O';fill:#252a34;fill-opacity:1;stroke-width:0.264583"
+         x="30.085167"
+         y="117.29966">SWMPO</tspan></text>
+    <circle
+       style="fill:#08d9d6;fill-opacity:0.960784;fill-rule:evenodd;stroke:#252a34;stroke-width:0.537332;stroke-linecap:square;stroke-miterlimit:3.7;stroke-dasharray:none;stroke-opacity:1;paint-order:fill markers stroke"
+       id="circle15"
+       cx="109.64998"
+       cy="-20.576881"
+       r="3.7807345"
+       transform="rotate(90)" />
+    <circle
+       style="fill:#ff2e63;fill-opacity:0.996078;fill-rule:evenodd;stroke:#252a34;stroke-width:0.537332;stroke-linecap:square;stroke-miterlimit:3.7;stroke-dasharray:none;stroke-opacity:1;paint-order:fill markers stroke"
+       id="circle16"
+       cx="119.56933"
+       cy="-20.576881"
+       r="3.7807345"
+       transform="rotate(90)" />
+    <path
+       style="fill:none;stroke:#252a34;stroke-width:0.537332;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1;marker-end:url(#ArrowWide-7)"
+       d="m 24.357619,109.64997 c 3.559364,1.23702 3.559364,7.71219 0.178581,8.21471"
+       id="path16"
+       sodipodi:nodetypes="cc" />
+    <path
+       style="fill:none;stroke:#252a34;stroke-width:0.537332;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1;marker-end:url(#ArrowWide-7)"
+       d="m 16.537011,118.9184 c -3.559359,-1.23702 -3.559359,-7.71219 -0.178576,-8.21471"
+       id="path17"
+       sodipodi:nodetypes="cc" />
+    <circle
+       style="fill:#08d9d6;fill-opacity:0.960784;fill-rule:evenodd;stroke:#252a34;stroke-width:0.537332;stroke-linecap:square;stroke-miterlimit:3.7;stroke-dasharray:none;stroke-opacity:1;paint-order:fill markers stroke"
+       id="circle1"
+       cx="109.64998"
+       cy="-20.576881"
+       r="3.7807345"
+       transform="rotate(90)" />
+    <circle
+       style="fill:#ff2e63;fill-opacity:0.996078;fill-rule:evenodd;stroke:#252a34;stroke-width:0.537332;stroke-linecap:square;stroke-miterlimit:3.7;stroke-dasharray:none;stroke-opacity:1;paint-order:fill markers stroke"
+       id="circle2"
+       cx="119.56933"
+       cy="-20.576881"
+       r="3.7807345"
+       transform="rotate(90)" />
   </g>
 </svg>

@@ -545,9 +545,8 @@ def get_partition(
     Each subset of the partition has a corresponding neural model of the
     dynamics in that subset.
 
-    The returned state machine will be sorted so that the first item contains
-    the first transition in the input episodes. If that is not possible,
-    `PartitionSortingError` will be raised.
+    The returned partition will be sorted so that the first subset contains
+    the maximum number of initial transitions from the input episodes.
     """
     _random = random.Random(seed)
 
