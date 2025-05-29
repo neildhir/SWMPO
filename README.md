@@ -2,8 +2,7 @@
 
 [Documentation](https://da_doomer.gitlab.io/swmpo)
 
-*Structured World Modelling for Policy Optimization** (SWMPO) is a framework for
-solving Markov Decision Processes.
+*Structured World Modelling for Policy Optimization** (SWMPO) is a framework for continuous hybrid modeling dynamical systems with neurosymbolic Finite State Machines.
 
 ## API
 
