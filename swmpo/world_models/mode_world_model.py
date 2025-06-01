@@ -271,6 +271,7 @@ def get_predictive_residual_encoder(
     loss_log = list()
     indices = list(range(len(St)))
     print(f"[get_predictive_residual_encoder] Dataset size: {len(indices)}")
+    print(f"[get_predictive_residual_encoder] Device: {device}")
 
     # To avoid clutering stdout, print 10 times during the training
     print_iter_is = [0, iter_n-1]
@@ -307,25 +308,28 @@ def get_predictive_residual_encoder(
         # Get model errors
         Stp1_batch_predicted = St_batch + DeltaSt_batch_predicted*dt
 
-        # Get information bottleneck regularization term
-        information_content = information_content_regularization_scale * \
-            get_mean_information_content(MAt_batch, device)
-
-        # Get mutual information bottleneck regularization term
-        mutual_information = mutual_information_regularization_scale *\
-            get_mutual_information(
-                MAt_batch,
-                Stp1_batch,
-                seed=str(_random.random()),
-                mini_batch_size=mutual_information_mini_batch_size,
-            )
-
         # Aggregate weighted errors
         target = Stp1_batch
         output = Stp1_batch_predicted
-        loss = mse(target, output)
-        loss = loss + information_content
-        loss = loss + mutual_information
+        loss: torch.Tensor = mse(target, output)
+
+        # Get information bottleneck regularization term
+        if information_content_regularization_scale > 0.0:
+            information_content = information_content_regularization_scale * \
+                get_mean_information_content(MAt_batch, device)
+            loss = loss + information_content
+
+        # Get mutual information bottleneck regularization term
+        if mutual_information_regularization_scale > 0.0:
+            mutual_information = mutual_information_regularization_scale *\
+                get_mutual_information(
+                    MAt_batch,
+                    Stp1_batch,
+                    seed=str(_random.random()),
+                    mini_batch_size=mutual_information_mini_batch_size,
+                )
+            loss = loss + mutual_information
+
 
         # Step optimization algorithm
         loss.backward()

@@ -17,6 +17,13 @@ class Transition:
     action: torch.Tensor
     next_state: torch.Tensor
 
+    def to(self, device: str) -> "Transition":
+        return Transition(
+            source_state=self.source_state.to(device),
+            action=self.action.to(device),
+            next_state=self.next_state.to(device),
+        )
+
 
 def equals(
     t1: Transition,

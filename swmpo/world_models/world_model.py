@@ -297,7 +297,7 @@ def get_optimized_model(
             #Stp1_traj_pred = St_traj + Delta_St_traj_pred*dt
             Stp1_traj_pred = model(St_At_traj)
 
-            # Predict Stp1 by unrolling from St[0]
+            ## Predict Stp1 by unrolling from St[0]
             stp1_traj_unrolled_pred = list[torch.Tensor]()
             st = St_traj[0]
             # Disable batchnorm layers, which cannot process single inputs
